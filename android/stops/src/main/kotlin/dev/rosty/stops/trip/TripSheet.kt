@@ -278,7 +278,8 @@ private fun LineRow(
 
 /**
  * The live card (GPUI `live_card`): the distance to the line and the side, then S20 (copy, share) and Stop, then the
- * rule and the details. The buttons come before the details so the map sheet's peek shows them.
+ * rule and the details. The map sheet's peek ends under the key line (the distance or "Locating", its line and the
+ * side): the owner drags the sheet that low during a trip, so the buttons wait under its edge, first in line at medium.
  */
 @Composable
 private fun LiveCard(
@@ -313,8 +314,11 @@ private fun LiveCard(
                 else -> stringResource(R.string.trip_to_line)
             }
         RostyText(big, Modifier.testTag(TripTags.Distance), style = type.largeTitle, maxLines = 1)
+        // The map sheet's peek ends here (or under the side chip): the key line, not the buttons, which start a clean
+        // Spacing.m under it (the peek's own gap), at the sheet's edge.
         RostyText(
             small,
+            rememberPeekEnd(),
             style = type.headline,
             color = colors.labelSecondary,
             textAlign = TextAlign.Center,
@@ -335,8 +339,7 @@ private fun LiveCard(
         CapsuleButton(
             stringResource(if (state.busy) R.string.trip_stopping else R.string.trip_stop),
             { onAction(TripAction.Stop) },
-            // The map sheet's peek ends here: the key line and the buttons; the details follow under its edge.
-            Modifier.padding(top = Spacing.s).then(rememberPeekEnd()).testTag(TripTags.Stop),
+            Modifier.padding(top = Spacing.s).testTag(TripTags.Stop),
             tint = colors.destructive,
             enabled = !state.busy,
         )
@@ -394,7 +397,7 @@ private fun SideChip(side: Side?) {
         }
     RostyText(
         text,
-        Modifier
+        rememberPeekEnd()
             .background(tint.copy(alpha = CHIP_ALPHA), CARD_SHAPE)
             .padding(horizontal = Spacing.m, vertical = Spacing.xs)
             .testTag(TripTags.Side),

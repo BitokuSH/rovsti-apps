@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import dev.rosty.design.motion.MotionGate
 import dev.rosty.design.theme.RostyText
@@ -114,7 +115,11 @@ fun MapMotionEffect(
 
 /** "© OpenStreetMap contributors" (AD-ST4), small and legible over both palettes. */
 @Composable
-fun MapAttribution(modifier: Modifier = Modifier) {
+fun MapAttribution(
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    textAlign: TextAlign? = null,
+) {
     val colors = RostyTheme.colors
     val ink = if (colors.isDark) Color(0xFFEBEBF5) else Color(0xFF3C3C43)
     val halo = if (colors.isDark) Color(0xCC000000) else Color(0xE6FFFFFF)
@@ -123,7 +128,8 @@ fun MapAttribution(modifier: Modifier = Modifier) {
         modifier = modifier,
         style = RostyTheme.type.caption1.copy(shadow = Shadow(halo, Offset.Zero, ATTRIBUTION_HALO_BLUR)),
         color = ink,
-        maxLines = 1,
+        textAlign = textAlign,
+        maxLines = maxLines,
     )
 }
 

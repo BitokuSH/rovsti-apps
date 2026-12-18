@@ -17,9 +17,10 @@ import kotlin.math.min
 
 /**
  * How far down the map sheet's content its peek detent reaches (the owner's request: peek shows the title, the hint
- * and the plan's or the trip's buttons). The content's column registers itself with [root]; each element that must
- * show at peek carries [rememberPeekEnd]. [contentBottomPx] is the lowest bottom edge of those elements, in px from
- * the top of the content, so it does not move with the sheet or the scroll; it is written only when it changes.
+ * and the plan's buttons; during a trip only the live card's key line, so the sheet drags down past its buttons). The
+ * content's column registers itself with [root]; each element that must show at peek carries [rememberPeekEnd].
+ * [contentBottomPx] is the lowest bottom edge of those elements, in px from the top of the content, so it does not move
+ * with the sheet or the scroll; it is written only when it changes.
  */
 @Stable
 class MapSheetPeek {

@@ -8,7 +8,7 @@ At peek the map sheet showed the title and one line only. Peek now reaches down 
 |---|---|
 | No plan | the title and the hint ("Tap the map to set point A") |
 | A and B | title, subtitle (A-B distance), Start, Clear, and "Save as stop" (or "Saved as Pier") |
-| Trip running | title, subtitle, the live card's key line (distance, side) and Copy, Share and Stop |
+| Trip running | title, subtitle and the live card's key line (distance or "Locating", side); Copy, Share and Stop wait under the edge (owner follow-up: drag the trip's sheet past its buttons) |
 
 Medium and large keep their heights.
 
@@ -17,7 +17,7 @@ Medium and large keep their heights.
 1. **Measured, not guessed.** `MapSheetPeek` (home/SheetPeek.kt) holds the content's column coordinates (after its
    `verticalScroll`, so scrolling does not move the measure). Each element that must show at peek carries
    `rememberPeekEnd()`: the subtitle in `MapSheetContent`, the plan's Start row and Save row in `TripSection`, and the
-   live card's Stop button. The lowest bottom edge is a state, written only when it changes.
+   live card's key line (the distance and the side chip; it was the Stop button until the owner's follow-up). The lowest bottom edge is a state, written only when it changes.
 2. **Height.** `mapSheetPeekPx` (pure, JVM-tested): grabber (`SheetMetrics.Grabber*`) + content bottom + `Spacing.m` +
    the bottom safe area. With no plan that is shorter than the old 120 dp (peek ends right under the hint; 120 dp is
    only the height before measuring). The cap is 48 dp under medium (never below 120 dp), so peek stays the lowest

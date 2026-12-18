@@ -46,6 +46,9 @@ internal object StopsSizes {
      */
     val sideChromeMin = 104.dp
 
+    /** The folded tab bar's circle (`:design`'s 68 dp tab row): the map footer starts beside it, centred on it. */
+    val foldedBar = 68.dp
+
     /** The floating chrome rides the sheet up to its medium detent, then fades over this distance. */
     val rideFade = 96.dp
 

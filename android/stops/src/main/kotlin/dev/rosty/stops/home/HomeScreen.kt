@@ -1,5 +1,8 @@
 package dev.rosty.stops.home
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +55,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import dev.rosty.design.chrome.BackdropScope
 import dev.rosty.design.chrome.ChromeMetrics
 import dev.rosty.design.chrome.RostyTabBar
@@ -139,8 +144,10 @@ fun StopsHome(
     topCard: (@Composable () -> Unit)? = null,
     /** The locate button is tinted while the view follows the position (S17). */
     following: Boolean = false,
-    /** The scale bar and the attribution; [stacked] (large text) puts them one under the other. */
-    mapFooter: @Composable (stacked: Boolean) -> Unit = {},
+    /** The map's scale bar, in the tab bar's row beside its folded circle (over the circle in a wide window). */
+    scaleBar: @Composable () -> Unit = {},
+    /** The tiles' attribution, at the end of the tab bar's row (under the scale bar at large text), in [TextAlign]. */
+    attribution: @Composable (TextAlign) -> Unit = {},
     motionFrozen: () -> Boolean = { false },
     sheetContent: @Composable () -> Unit = { MapSheetContent(state, actions.onOpenSaved, actions.onOpenHistory) },
 ) {
@@ -152,8 +159,6 @@ fun StopsHome(
             CompositionLocalProvider(LocalMapSheetPeek provides peek) { sheetContent() }
         }
     val density = LocalDensity.current
-    // Large text: the attribution goes under the scale bar instead of off the edge.
-    val stackedFooter = density.fontScale >= STACKED_FOOTER_SCALE
     val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density).toFloat()
     val gapPx = with(density) { Spacing.s.toPx() }
     val fadePx = with(density) { StopsSizes.rideFade.toPx() }
@@ -164,6 +169,8 @@ fun StopsHome(
     var blockPx by remember { mutableFloatStateOf(0f) }
     var buttonsWidthPx by remember { mutableFloatStateOf(0f) }
     var unfolded by remember { mutableStateOf(false) }
+    // The footer lies behind the tab bar's row: the unfolded bar covers it, so it fades out (and back) with the fold.
+    val footerAlpha by animateFloatAsState(if (unfolded) 0f else 1f, spring(stiffness = Spring.StiffnessMedium))
     val overlays = LocalOverlay.current
     // A hidden top chrome takes no touch and says nothing (it reads in layout, not per frame of the sheet's drag).
     val topHidden by remember(entry) {
@@ -330,48 +337,54 @@ fun StopsHome(
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                         horizontalAlignment = Alignment.End,
                     ) {
-                        // A wide window keeps the footer above the buttons, clear of the centred sheet.
-                        if (wide) {
-                            Box(
+                        // A wide window: the scale bar stands over the folded bar's circle, level with the bottom
+                        // button, clear of the centred sheet.
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
+                            if (wide) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .windowInsetsPadding(
+                                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                                        ).padding(start = Spacing.gutter, bottom = Spacing.xs)
+                                        .graphicsLayer { alpha = footerAlpha },
+                                ) { scaleBar() }
+                            }
+                            MapButtons(
+                                actions,
+                                following,
                                 Modifier
-                                    .fillMaxWidth()
                                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                    .padding(horizontal = Spacing.gutter, vertical = Spacing.xs)
-                                    .testTag(HomeTags.MapFooter),
-                            ) { mapFooter(stackedFooter) }
+                                    .padding(end = StopsSizes.buttonColumnEnd)
+                                    .onSizeChanged { buttonsWidthPx = it.width.toFloat() + gapPx },
+                            )
                         }
-                        MapButtons(
-                            actions,
-                            following,
-                            Modifier
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                .padding(end = StopsSizes.buttonColumnEnd)
-                                .onSizeChanged { buttonsWidthPx = it.width.toFloat() + gapPx },
-                        )
-                        if (!wide) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                    .padding(horizontal = Spacing.gutter, vertical = Spacing.xs)
-                                    .testTag(HomeTags.MapFooter),
-                            ) { mapFooter(stackedFooter) }
+                        // The tab bar's row: the footer (scale bar and attribution) lies behind the bar, beside its
+                        // folded circle; the unfolded bar covers it, so it fades out then.
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+                            MapFooterRow(
+                                scaleBar = if (wide) null else scaleBar,
+                                attribution = attribution,
+                                stacked = density.fontScale >= STACKED_FOOTER_SCALE,
+                                attributionMax = if (wide) sideRoom - Spacing.gutter - Spacing.xs else Dp.Infinity,
+                                modifier = Modifier.graphicsLayer { alpha = footerAlpha },
+                            )
+                            RostyTabBar(
+                                tabs = tabs,
+                                selected = tabs.indexOfFirst { it.id == selectedTab.id }.coerceAtLeast(0),
+                                onSelect = { index ->
+                                    unfolded = false
+                                    HomeTab.entries.firstOrNull { it.id == tabs[index].id }?.let(actions.onTab)
+                                },
+                                onReselect = { unfolded = false },
+                                modifier =
+                                    (if (wide) Modifier.width(sideRoom) else Modifier)
+                                        .testTag(HomeTags.TabBar),
+                                folded = !unfolded,
+                                onFoldedClick = { unfolded = true },
+                                chrome = toastMetrics,
+                            )
                         }
-                        RostyTabBar(
-                            tabs = tabs,
-                            selected = tabs.indexOfFirst { it.id == selectedTab.id }.coerceAtLeast(0),
-                            onSelect = { index ->
-                                unfolded = false
-                                HomeTab.entries.firstOrNull { it.id == tabs[index].id }?.let(actions.onTab)
-                            },
-                            onReselect = { unfolded = false },
-                            modifier =
-                                (if (wide) Modifier.align(Alignment.Start).width(sideRoom) else Modifier)
-                                    .testTag(HomeTags.TabBar),
-                            folded = !unfolded,
-                            onFoldedClick = { unfolded = true },
-                            chrome = toastMetrics,
-                        )
                     }
                 }
             }
@@ -526,5 +539,49 @@ private fun MapButtons(
     }
 }
 
-/** From this font scale the map footer stacks. */
+/**
+ * The map footer in the tab bar's row (the owner's request: it lies down by the bar, not above the buttons): [scaleBar]
+ * starts beside the folded bar's circle and [attribution] ends on the screen margin, both centred on the circle. Large
+ * text ([stacked]) puts the attribution under the scale bar, start-aligned, where it has the row's whole width (it
+ * wraps to two lines there rather than break up beside the bar). Null [scaleBar]: the attribution alone (wide), kept
+ * within [attributionMax], the room beside the centred sheet, so the sheet never covers it.
+ */
+@Composable
+private fun MapFooterRow(
+    scaleBar: (@Composable () -> Unit)?,
+    attribution: @Composable (TextAlign) -> Unit,
+    stacked: Boolean,
+    modifier: Modifier = Modifier,
+    attributionMax: Dp = Dp.Infinity,
+) {
+    val outer =
+        modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(
+                start = Spacing.gutter + StopsSizes.foldedBar + Spacing.s,
+                end = Spacing.gutter,
+                bottom = ChromeMetrics.BarMargin,
+            ).heightIn(min = StopsSizes.foldedBar)
+            .testTag(HomeTags.MapFooter)
+    if (stacked && scaleBar != null) {
+        Column(outer, verticalArrangement = Arrangement.Center) {
+            scaleBar()
+            attribution(TextAlign.Start)
+        }
+        return
+    }
+    Row(
+        outer,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (scaleBar != null) scaleBar()
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.widthIn(max = attributionMax)) { attribution(TextAlign.End) }
+        }
+    }
+}
+
+/** From this font scale the map footer stacks (the attribution under the scale bar). */
 private const val STACKED_FOOTER_SCALE = 1.5f
