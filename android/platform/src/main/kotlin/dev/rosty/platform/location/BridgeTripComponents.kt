@@ -561,8 +561,9 @@ class TripAlarmReceiver : BroadcastReceiver() {
 }
 
 /**
- * The full-screen alarm (AD-ST3): plain Views, no GPUI, so it shows over the lock screen even when the
- * app process was just started. Back means Snooze. Declare it in the host manifest with
+ * The fallback full-screen alarm (AD-ST3), for an app that installs no
+ * [dev.rosty.platform.PlatformComponents.tripAlarm] (Stops installs its Compose `StopsAlarmActivity`, and this forwards
+ * to it): plain Views, no GPUI, so it shows over the lock screen even when the app process was just started. Back means Snooze. Declare it in the host manifest with
  * `showWhenLocked`, `turnScreenOn`, `launchMode="singleInstance"`, `excludeFromRecents` and `exported="false"`.
  */
 class AlarmActivity : Activity() {
@@ -581,6 +582,15 @@ class AlarmActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!TripAlarm.ringing) {
             // A stale tap on an old notification: nothing is ringing.
+            finish()
+            return
+        }
+        val own = TripAlarm.alarmScreen()
+        if (own != AlarmActivity::class.java) {
+            // The app has its own alarm screen (Stops): a notification of an older build still names this one.
+            startActivity(
+                Intent(this, own).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+            )
             finish()
             return
         }
@@ -623,8 +633,8 @@ class AlarmActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             addView(label(title, 34f, Color.WHITE))
             addView(label(text, 18f, Color.LTGRAY))
-            addView(button(getString(R.string.alarm_dismiss)) { dismiss() })
-            addView(button(getString(R.string.alarm_snooze)) { snooze() })
+            addView(button(getString(R.string.trip_ring_dismiss)) { dismiss() })
+            addView(button(getString(R.string.trip_ring_snooze)) { snooze() })
         }
     }
 

@@ -28,8 +28,8 @@ import kotlinx.serialization.json.Json
 /** The ringing alarm as the in-app screen shows it (GPUI `alarm_screen`). */
 @Immutable
 data class AlarmUi(
-    /** The pair, for "Crossed Pier West – Pier East". */
-    val label: String,
+    /** The pair, for "Crossed Pier West – Pier East"; null when no trip is on file (a test ring). */
+    val label: String?,
     /** The snooze length when snoozes are left, else null ("No snoozes left"). */
     val snoozeMin: Int?,
 )
@@ -85,6 +85,12 @@ sealed interface AlarmAction {
     data object Dismiss : AlarmAction
 
     data object Snooze : AlarmAction
+
+    /**
+     * The lock-screen alarm opened while the alarm rings: its `ringing` event went out before this view model existed,
+     * so the trip is read from its file (a ring with no trip on file, the settings' test ring, still shows).
+     */
+    data object Opened : AlarmAction
 
     /** The trip rang (the service's fix said so) while the `ringing` event is still on its way. */
     data class Ring(
@@ -149,6 +155,10 @@ class AlarmViewModel(
                 work.launch { show(action.trip) }
             }
 
+            AlarmAction.Opened -> {
+                work.launch { if (mutable.value.alarm == null) showOnFile() }
+            }
+
             AlarmAction.StartAgain -> {
                 ends()?.let { (a, b) -> emit(AlarmEffect.Start(a, b)) }
             }
@@ -207,6 +217,16 @@ class AlarmViewModel(
         val left = snoozesLeft()
         val minutes = prefs().snoozeMin.coerceIn(1, MAX_SNOOZE_MIN)
         mutable.value = mutable.value.copy(alarm = AlarmUi(trip.label, if (left == 0) null else minutes))
+    }
+
+    /** [AlarmAction.Opened]: the trip on file, else the alarm without a pair (snooze length from the settings). */
+    private suspend fun showOnFile() {
+        val trip = tripOnFile()
+        if (trip != null) {
+            show(trip)
+        } else {
+            mutable.value = mutable.value.copy(alarm = AlarmUi(null, prefs().snoozeMin.coerceIn(1, MAX_SNOOZE_MIN)))
+        }
     }
 
     /** The trip in `trip.json` (the alarm may ring while the trip card has not read it yet). */

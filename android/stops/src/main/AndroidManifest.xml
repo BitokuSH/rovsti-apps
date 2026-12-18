@@ -128,7 +128,17 @@
             android:name="dev.rosty.bridge.TripWatchdogReceiver"
             android:exported="false" />
 
-        <!-- The alarm (AD-ST3): native Views over the lock screen. -->
+        <!-- The alarm over the lock screen and from the background (AD-ST3): the app's own Compose face
+             (PlatformComponents.tripAlarm), the same as the in-app alarm. -->
+        <activity
+            android:name=".trip.StopsAlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+        <!-- The plain-View fallback of :platform; it forwards to the activity above (a notification of an older build
+             still names it). -->
         <activity
             android:name="dev.rosty.bridge.AlarmActivity"
             android:excludeFromRecents="true"

@@ -103,14 +103,17 @@ class StopsManifestTest {
         assertEquals(false, cancel.exported)
     }
 
+    /** The app's alarm face and `:platform`'s fallback (which forwards to it) both show over the lock screen. */
     @Test fun theAlarmShowsOverTheLockScreen() {
-        val alarm = manifest.component("dev.rosty.bridge.AlarmActivity")
-        assertEquals("activity", alarm.kind)
-        assertEquals(false, alarm.exported)
-        assertEquals("true", alarm.attributes["showWhenLocked"])
-        assertEquals("true", alarm.attributes["turnScreenOn"])
-        assertEquals("true", alarm.attributes["excludeFromRecents"])
-        assertEquals("singleInstance", alarm.launchMode)
+        for (name in listOf("dev.rosty.stops.trip.StopsAlarmActivity", "dev.rosty.bridge.AlarmActivity")) {
+            val alarm = manifest.component(name)
+            assertEquals(name, "activity", alarm.kind)
+            assertEquals(name, false, alarm.exported)
+            assertEquals(name, "true", alarm.attributes["showWhenLocked"])
+            assertEquals(name, "true", alarm.attributes["turnScreenOn"])
+            assertEquals(name, "true", alarm.attributes["excludeFromRecents"])
+            assertEquals(name, "singleInstance", alarm.launchMode)
+        }
     }
 
     @Test fun theBootReceiverListensForBootOnly() {
@@ -165,6 +168,8 @@ class StopsManifestTest {
                 "dev.rosty.bridge.TripService",
                 "dev.rosty.bridge.TripWatchdogReceiver",
                 "dev.rosty.bridge.AlarmActivity",
+                // The alarm face over the lock screen (PlatformComponents.tripAlarm).
+                "dev.rosty.stops.trip.StopsAlarmActivity",
                 "dev.rosty.bridge.TripAlarmReceiver",
                 "dev.rosty.bridge.RostyShareProvider",
                 // E7.10 (S10): the offline download notification's Cancel.

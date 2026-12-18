@@ -143,6 +143,7 @@
     <string name="alarm_title">Alarm</string>
     <string name="alarm_wake_up">Uyanın</string>
     <string name="alarm_crossed">%1$s geçildi</string>
+    <string name="alarm_line">Alarm çizgisini geçtiniz</string>
     <string name="alarm_dismiss">Kapat</string>
     <string name="alarm_snooze">%1$d dk ertele</string>
     <string name="alarm_no_snoozes">Erteleme hakkı kalmadı</string>

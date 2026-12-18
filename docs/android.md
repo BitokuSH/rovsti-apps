@@ -114,7 +114,7 @@ Stops also uses the shared `telecom::share_text` (Saved > a place > Share); with
 | --- | --- |
 | `TripService` (`foregroundServiceType="location"`) | location updates; each fix goes to `Headless.call("trip_fix", ...)`, the answer sets the next interval, the ongoing notification and the ring |
 | `TripWatchdogReceiver` | exact alarm that asks for a fix when none arrived (Doze) |
-| `AlarmActivity` | plain Views over the lock screen: Dismiss and Snooze; Back snoozes |
+| `AlarmActivity` | fallback alarm (plain Views); with `PlatformComponents.tripAlarm` installed (Stops: `StopsAlarmActivity`, the Compose alarm face over the lock screen: time, "Crossed A – B", Dismiss, Snooze; Back snoozes) it forwards there |
 | `TripAlarmReceiver` | snooze fire and the notification's Dismiss/Snooze actions, through `Headless.call("trip_alarm", ...)` |
 | `BootReceiver` | ends a trip left running before a reboot (`trip_end`, `cancelled`) |
 | `MainActivity` | `VIEW` for `geo:` and the maps hosts (`maps.google.com`, `www.google.com/maps`, `www.openstreetmap.org`, `maps.apple.com`), `SEND text/plain`; both reach Rust through `Application::on_open_urls` and `on_receive_share` |

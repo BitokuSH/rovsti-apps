@@ -47,10 +47,12 @@
     <string name="trip_paused_title">Stops paused your trip</string>
     <string name="trip_paused_text">Tap to resume tracking.</string>
     <string name="trip_stop">Stop</string>
-    <string name="alarm_title">Wake up</string>
-    <string name="alarm_text">You crossed the line</string>
-    <string name="alarm_dismiss">Dismiss</string>
-    <string name="alarm_snooze">Snooze</string>
+    <!-- trip_ring_*, not alarm_*: an app string of the same name replaces a library's, and Stops has its own
+         alarm_snooze ("Snooze %1$d min"), which once reached the notification and the lock-screen alarm unformatted. -->
+    <string name="trip_ring_title">Wake up</string>
+    <string name="trip_ring_text">You crossed the line</string>
+    <string name="trip_ring_dismiss">Dismiss</string>
+    <string name="trip_ring_snooze">Snooze</string>
     <!-- Phone number types (ContactsContract Phone.TYPE_*): our own words, the provider's are English on some ROMs. -->
     <string name="phone_type_home">Home</string>
     <string name="phone_type_mobile">Mobile</string>

@@ -284,6 +284,8 @@ class FakeAlarmControl : AlarmControl {
     var snoozed = 0
         private set
 
+    override var ringing: Boolean = false
+
     override val events: Flow<AlarmEvent> = bus.asSharedFlow()
 
     override fun dismiss() {

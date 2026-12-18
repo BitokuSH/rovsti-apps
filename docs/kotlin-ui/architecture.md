@@ -243,8 +243,9 @@ Containers are lazy: nothing heavy runs before the first frame (`references/perf
 ### 5.4 Activities and processes
 
 One `MainActivity` per app (`ComponentActivity`, `enableEdgeToEdge()`, `android:enableOnBackInvokedCallback="true"`,
-`adjustResize`). Phone keeps a separate lock-screen-capable call surface (section 8.2). Stops keeps the native
-`AlarmActivity` over the lock screen (AD-ST3). No second process.
+`adjustResize`). Phone keeps a separate lock-screen-capable call surface (section 8.2). Stops shows its alarm over the lock
+screen in `StopsAlarmActivity` (the in-app alarm's Compose face; `:platform`'s plain-View `AlarmActivity` is only the
+fallback and forwards to it, AD-ST3). No second process.
 
 ## 6. The Rust bridge (`:core-bridge`)
 

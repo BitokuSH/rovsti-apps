@@ -46,10 +46,10 @@
     <string name="trip_paused_title">Stops yolculuğunuzu duraklattı</string>
     <string name="trip_paused_text">İzlemeyi sürdürmek için dokunun.</string>
     <string name="trip_stop">Durdur</string>
-    <string name="alarm_title">Uyanın</string>
-    <string name="alarm_text">Alarm çizgisini geçtiniz</string>
-    <string name="alarm_dismiss">Kapat</string>
-    <string name="alarm_snooze">Ertele</string>
+    <string name="trip_ring_title">Uyanın</string>
+    <string name="trip_ring_text">Alarm çizgisini geçtiniz</string>
+    <string name="trip_ring_dismiss">Kapat</string>
+    <string name="trip_ring_snooze">Ertele</string>
     <!-- Phone number types (ContactsContract Phone.TYPE_*): our own words, the provider's are English on some ROMs. -->
     <string name="phone_type_home">Ev</string>
     <string name="phone_type_mobile">Cep</string>

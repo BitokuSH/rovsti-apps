@@ -23,6 +23,12 @@ data class PlatformComponents(
      * full-screen intent and Answer opens the app.
      */
     val waLockedCall: Class<out Activity>? = null,
+    /**
+     * The app's own full-screen trip alarm (Stops): what the alarm notification's full-screen intent and tap open, over
+     * the lock screen. Without it they open the plain-View `dev.rosty.bridge.AlarmActivity`, which also forwards here
+     * when a notification posted by an older build still names it.
+     */
+    val tripAlarm: Class<out Activity>? = null,
 ) {
     companion object {
         @Volatile private var current: PlatformComponents? = null

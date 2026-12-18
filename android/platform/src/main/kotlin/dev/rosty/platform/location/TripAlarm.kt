@@ -18,6 +18,7 @@ import dev.rosty.bridge.TripAlarmReceiver
 import dev.rosty.bridge.TripService
 import dev.rosty.core.log.RostyLog
 import dev.rosty.platform.Headless
+import dev.rosty.platform.PlatformComponents
 import dev.rosty.platform.PlatformEvents
 import dev.rosty.platform.R
 import dev.rosty.platform.notify.NotificationIcon
@@ -304,7 +305,7 @@ object TripAlarm {
 
     /** The title and text the activity and the notification show, in the phone's language. */
     fun message(context: Context): Pair<String, String> =
-        context.getString(R.string.alarm_title) to context.getString(R.string.alarm_text)
+        context.getString(R.string.trip_ring_title) to context.getString(R.string.trip_ring_text)
 
     /** The Stops preferences file in the data directory of the last trip; null before the first trip. */
     private fun readPrefs(context: Context): String? =
@@ -386,7 +387,7 @@ object TripAlarm {
             PendingIntent.getActivity(
                 context,
                 0,
-                Intent(context, AlarmActivity::class.java)
+                Intent(context, alarmScreen())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -394,14 +395,14 @@ object TripAlarm {
             Notification.Action
                 .Builder(
                     null,
-                    context.getString(R.string.alarm_snooze),
+                    context.getString(R.string.trip_ring_snooze),
                     receiverIntent(context, ACTION_SNOOZE),
                 ).build()
         val dismiss =
             Notification.Action
                 .Builder(
                     null,
-                    context.getString(R.string.alarm_dismiss),
+                    context.getString(R.string.trip_ring_dismiss),
                     receiverIntent(context, ACTION_DISMISS),
                 ).build()
         val notification =
@@ -426,6 +427,10 @@ object TripAlarm {
         }
         return fullScreenOk
     }
+
+    /** The activity the full-screen intent opens: the app's own ([PlatformComponents.tripAlarm]), else [AlarmActivity]. */
+    fun alarmScreen(): Class<out android.app.Activity> =
+        PlatformComponents.getOrNull()?.tripAlarm ?: AlarmActivity::class.java
 
     private fun receiverIntent(
         context: Context,

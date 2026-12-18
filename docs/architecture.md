@@ -85,8 +85,9 @@ crates/rosty_core, rosty_geo     pure Rust, no I/O, unit-tested
   `trip.json`, runs `ActiveTrip::on_fix`, saves, maybe sends the WhatsApp notice, and answers
   `FixOut`. The UI, when attached, gets the same answer as a `trip_status` event, so a trip survives
   the activity being killed. Every change of `trip.json` holds `store::lock()`.
-- **AD-ST3 The alarm needs no Compose UI.** `TripAlarm` posts a `CATEGORY_ALARM` full-screen-intent
-  notification to the native `AlarmActivity` (over the lock screen), plays sound through
+- **AD-ST3 The alarm over the lock screen.** `TripAlarm` posts a `CATEGORY_ALARM` full-screen-intent
+  notification to the app's alarm activity (Stops: `StopsAlarmActivity`, the same Compose face as the in-app alarm;
+  `:platform`'s plain-View `AlarmActivity` is the fallback and forwards to it), plays sound through
   `AlarmSound` and vibrates with alarm usage (each can be switched off in Settings, never both).
   Snooze re-rings through `AlarmManager.setAlarmClock`; a watchdog alarm asks for a fix when none
   arrived. Compose draws its own alarm screen only while the app is open. AD-SA1 to AD-SA6 fix the

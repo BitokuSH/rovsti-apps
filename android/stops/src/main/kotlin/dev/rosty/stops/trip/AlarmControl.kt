@@ -51,6 +51,9 @@ sealed interface AlarmEvent {
 interface AlarmControl {
     val events: Flow<AlarmEvent>
 
+    /** True while the alarm rings (between the ring and the answer or the ring timeout). */
+    val ringing: Boolean
+
     /** Stops the sound, ends the trip (Rust's `trip_alarm` `dismiss`) and reports [AlarmEvent.Dismissed]. */
     fun dismiss()
 
@@ -66,6 +69,8 @@ class AndroidAlarmControl(
         PlatformEvents.events
             .filter { it.kind == TripAlarm.EVENT }
             .mapNotNull { AlarmEvent.parse(it.json) }
+
+    override val ringing: Boolean get() = TripAlarm.ringing
 
     override fun dismiss() = TripAlarm.dismiss(context)
 
