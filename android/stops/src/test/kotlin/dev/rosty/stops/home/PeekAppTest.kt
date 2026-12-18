@@ -1,8 +1,13 @@
 package dev.rosty.stops.home
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.rosty.core.model.stops.Ends
@@ -20,8 +25,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The owner's request: the map sheet at peek shows everything down to its buttons. With no plan the title and the
- * hint, with A and B the plan's Start, Clear and "Save as stop", during a trip the live card's key line and its
- * buttons; what follows starts under the sheet's edge. (The camera's padding follows the peek: `HomeGestureTest`.)
+ * hint, with A and B the plan's Start, Clear and "Save as stop", during a trip the live card's key line only (its
+ * buttons wait under the edge, a drag or the grabber's action away); what follows starts under the sheet's edge. (The camera's padding follows the peek: `HomeGestureTest`.)
  */
 @Config(sdk = [35])
 class PeekAppTest : ShotTest() {
@@ -72,16 +77,23 @@ class PeekAppTest : ShotTest() {
         assertTrue(rule.top >= visibleBottom() - 1.dp)
     }
 
-    @Test fun duringATripPeekShowsTheKeyLineAndTheButtons() {
+    /** The owner drags the trip's sheet down past its buttons: peek ends under the key line ("Locating"). */
+    @Test fun duringATripPeekShowsTheKeyLineOnlyAndStopStaysReachable() {
         open(FakeStopsCore(trip = SampleStops.pierW to SampleStops.pierE))
-        assertShownAtPeek(
-            HomeSheetTags.Title,
-            HomeSheetTags.Subtitle,
-            TripTags.Distance,
-            TripTags.Copy,
-            TripTags.Share,
-            TripTags.Stop,
-        )
+        assertShownAtPeek(HomeSheetTags.Title, HomeSheetTags.Subtitle, TripTags.Distance)
+        val edge = visibleBottom() - 1.dp
+        for (tag in listOf(TripTags.Copy, TripTags.Share, TripTags.Stop)) {
+            val bounds = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("$tag waits under the sheet's edge ($bounds, edge $edge)", bounds.top >= edge)
+        }
+        // A screen reader still finds Stop (the sheet's content is laid out in full) ...
+        compose
+            .onNode(hasClickAction() and hasAnyAncestor(hasTestTag(TripTags.Stop)), useUnmergedTree = true)
+            .assertExists()
+        // ... and the grabber's action steps the sheet up to medium, where the buttons show.
+        compose.onNodeWithTag("sheet-grabber").performSemanticsAction(SemanticsActions.OnClick)
+        settleRust(1500)
+        assertShownAtPeek(TripTags.Copy, TripTags.Share, TripTags.Stop)
     }
 
     private companion object {

@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 
 /**
  * The map sheet at peek, measured down to its buttons (the owner's request): with no plan (title and hint), with A
- * and B (Start, Clear, Save as stop) and during a trip (the live card's key line and its buttons). Light and dark,
+ * and B (Start, Clear, Save as stop) and during a trip (the live card's key line only). Light and dark,
  * then Turkish, font scale 2 and landscape in light.
  */
 @Config(sdk = [35])
