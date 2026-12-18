@@ -370,7 +370,8 @@ components. Until they exist, the apps run in read-only preview mode.
 
 ## WhatsApp gateway
 
-Everything in the apps is local except WhatsApp. WhatsApp runs on a gateway the user
+Everything in the apps is local except WhatsApp (and Contacts can even look people up
+from its own on-device link, AD-WA13). WhatsApp runs on a gateway the user
 hosts (`services/wa_gateway`, Rust, axum and tokio). It owns every whatsapp-rust
 session and does all WhatsApp work server-side: linking (QR and pairing code),
 history sync, text, media, reactions, groups, presence and voice calls. The apps are
@@ -639,3 +640,35 @@ WhatsApp does not endorse third-party clients; see the warning in
 [whatsapp-gateway.md](whatsapp-gateway.md#terms-of-service).
 
 Layout and spacing for every app is specified in [design/layout.md](design/layout.md).
+
+### On-device people link (AD-WA13)
+
+Contacts can look people up from the phone itself instead of the gateway (owner request; plan
+`_bmad-output/kotlin-ui/plans/wa-local-people.md`). Settings, "Names and Photos From": Gateway
+(default), This Phone, Off. Messages, calls, chats and media always go through the gateway; Phone
+always syncs people through the gateway.
+
+- **A second WhatsApp device, people only.** `crates/rosty_wa_local` runs whatsapp-rust 0.7 (no
+  default features) as a companion device named "Rosty Contacts": `skip_history_sync`, no message
+  handler, presence set unavailable at every connect, push name cleared so it never announces
+  itself. It answers `is_on_whatsapp`, user info and profile pictures (https only, WhatsApp or
+  Facebook CDN hosts, no redirects, 4 MiB cap). The transport is tokio-tungstenite over rustls with
+  `rustls-graviola` and the HTTP client is ureq on the same provider, so no C toolchain or `ring`.
+- **Same planner (people sync v4: local source).** The `wa_local.lookup`, `wa_local.profiles` and
+  `wa_local.picture` ops answer the same `WaUser`, `WaProfile` and `PictureAnswer` shapes as the
+  gateway routes, so `people_sync` is unchanged: `PeopleSyncRunner` begins the slice with
+  `jobs = false` and the link identity `local`/`local` (a switch of source starts a fresh run) and
+  hands the v2 steps to a `PeopleExecutor` (the gateway's or the local session's). Pacing, backoff
+  and `people.json` writes are the planner's, exactly as for the gateway.
+- **Store and key.** The device keys, sessions and app-state are a serde snapshot sealed with
+  AES-256-GCM (`RWL1`, AAD `rosty.wa-local.snapshot.v1`) in `noBackupFilesDir/wa-local.bin`, written
+  atomically with mode 0600. The 32-byte key is Contacts' own (`AndroidWaLocalKeys`: random,
+  wrapped by the Keystore AES key `rosty.wa.local`, no user authentication), **not** the vault's
+  DK: the background worker must open the link while the vault is locked. Unlink tells WhatsApp
+  when it can connect, then deletes the file and the key.
+- **Lifecycle.** A run connects only inside a sync slice and is always closed; a slice that asked
+  nothing still connects when the last connection is 6 days old, so WhatsApp keeps the device.
+  Removal in WhatsApp (`logged_out`) or a temporary ban ends the run with the gateway's error words
+  (`auth`, `rate_limited`). Live picture passes stay gateway-only.
+- **Size.** One `librosty_ffi.so` is shared by every app, so all four APKs carry the client, not
+  only Contacts.

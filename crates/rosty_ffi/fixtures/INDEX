@@ -1360,6 +1360,15 @@ wa_identity.parse.newsletter
 wa_identity.parse.not_an_id
 wa_identity.parse.service
 wa_identity.parse.status
+wa_local.close
+wa_local.lookup
+wa_local.open
+wa_local.picture
+wa_local.profiles
+wa_local.stored
+wa_local.stored.bad_key
+wa_local.unlink
+wa_local.wait
 wa_sync.account_changed
 wa_sync.account_changed.same
 wa_sync.account_changed.swept

@@ -12,11 +12,13 @@ import dev.rosty.core.model.wa.InstanceState
 import dev.rosty.core.model.wa.WaIds
 import dev.rosty.core.model.wa.WaProfile
 import dev.rosty.core.ops.PeopleOps
+import dev.rosty.people.sync.LocalPeopleLink
 import dev.rosty.people.sync.PartNotifier
 import dev.rosty.people.sync.PeoplePictureCodec
 import dev.rosty.people.sync.PeopleStore
 import dev.rosty.people.sync.PeopleSyncHost
 import dev.rosty.people.sync.PeopleSyncRunner
+import dev.rosty.people.sync.PeopleSyncSource
 import dev.rosty.people.sync.PeopleSyncTriggers
 import dev.rosty.people.sync.RunnerState
 import dev.rosty.people.sync.SliceResult
@@ -168,6 +170,12 @@ class PeopleSync(
     private val dropContinuation: () -> Unit = {},
     /** Where the gateway writes a bundle's pictures (`<cache_dir>/people-bundle`), emptied when a slice begins. */
     bundleDir: File? = null,
+    /** Who answers the sync: a [PeopleSyncSource] (AD-WA13); the gateway unless the user chose otherwise. */
+    private val source: StateFlow<String> = MutableStateFlow(PeopleSyncSource.GATEWAY),
+    /** The on-device link of [PeopleSyncSource.LOCAL]. */
+    local: LocalPeopleLink? = null,
+    /** An on-device link is stored. */
+    private val localLinked: StateFlow<Boolean> = MutableStateFlow(false),
 ) : PeopleSyncControl,
     PeopleSyncHost {
     private val notifier = PartNotifier(scope, notifyMinMs) { onChanged() }
@@ -189,15 +197,54 @@ class PeopleSync(
             lockFile = lockFile,
             bundleDir = bundleDir,
             background = scope,
+            source = { source.value },
+            local = local,
         )
 
     private val legacyStatus = MutableStateFlow(readLegacy())
     private var started = false
 
     override val status: StateFlow<PeopleSyncStatus> =
-        combine(runner.status, wa.linkState, legacyStatus) { runner, link, old ->
-            words(runner, link, old)
-        }.stateIn(scope, SharingStarted.Eagerly, words(RunnerState(), wa.linkState.value, legacyStatus.value))
+        combine(runner.status, wa.linkState, legacyStatus, source, localLinked) { runner, link, old, from, local ->
+            words(runner, Link.of(from, link, local), old)
+        }.stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            words(RunnerState(), Link.of(source.value, wa.linkState.value, localLinked.value), legacyStatus.value),
+        )
+
+    /** Whether the chosen source can answer, as the row sees it. */
+    private enum class Link {
+        NONE,
+        DISCONNECTED,
+        READY,
+        ;
+
+        companion object {
+            fun of(
+                source: String,
+                gateway: WaLinkState,
+                local: Boolean,
+            ): Link =
+                when (source) {
+                    PeopleSyncSource.OFF -> {
+                        NONE
+                    }
+
+                    PeopleSyncSource.LOCAL -> {
+                        if (local) READY else NONE
+                    }
+
+                    else -> {
+                        when {
+                            gateway !is WaLinkState.Connected -> NONE
+                            gateway.status.state == InstanceState.Disconnected -> DISCONNECTED
+                            else -> READY
+                        }
+                    }
+                }
+        }
+    }
 
     /** Follows the link and the gateway's `profile` events; reads the stored status. Idempotent. */
     fun start() {
@@ -211,7 +258,7 @@ class PeopleSync(
             wa.linkState.collect { link ->
                 val linked = link is WaLinkState.Connected
                 val gone = link is WaLinkState.None || link is WaLinkState.LoggedOut || link is WaLinkState.Banned
-                if (wasLinked && gone && wa.settled.value) {
+                if (wasLinked && gone && wa.settled.value && source.value == PeopleSyncSource.GATEWAY) {
                     RostyLog.event(TAG, "unlinked", "link" to link.javaClass.simpleName)
                     runner.unlinked()
                 }
@@ -317,7 +364,7 @@ class PeopleSync(
 
     /** The debounced picture pass after live events; a running sync's picture stage covers it instead. */
     private suspend fun livePictures() {
-        if (wa.linkState.value !is WaLinkState.Connected) return
+        if (source.value != PeopleSyncSource.GATEWAY || wa.linkState.value !is WaLinkState.Connected) return
         runner.run(SyncWire.START_LIVE_PICTURES, PeopleSyncRunner.LIVE_SLICE_MS)
     }
 
@@ -325,10 +372,10 @@ class PeopleSync(
 
     private fun words(
         runner: RunnerState,
-        link: WaLinkState,
+        link: Link,
         old: Legacy,
     ): PeopleSyncStatus {
-        if (link !is WaLinkState.Connected) return PeopleSyncStatus.NotLinked
+        if (link == Link.NONE) return PeopleSyncStatus.NotLinked
         val stored: SyncStatus? = runner.stored
         val run = stored?.run
         if (runner.active && !runner.live) {
@@ -370,7 +417,7 @@ class PeopleSync(
                 }
             }
         }
-        if (link.status.state == InstanceState.Disconnected) return PeopleSyncStatus.Connecting
+        if (link == Link.DISCONNECTED) return PeopleSyncStatus.Connecting
         val last = stored?.last
         return when {
             last != null -> PeopleSyncStatus.Idle(last.atMs, last.people, last.changed)

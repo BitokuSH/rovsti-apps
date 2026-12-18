@@ -13,6 +13,7 @@ import dev.rosty.contacts.data.RecentTracker
 import dev.rosty.contacts.data.ReminderPort
 import dev.rosty.contacts.data.StoreCommonSettings
 import dev.rosty.contacts.data.WaMarks
+import dev.rosty.contacts.people.LocalPeople
 import dev.rosty.contacts.people.PeopleSync
 import dev.rosty.contacts.people.PeopleSyncWorker
 import dev.rosty.contacts.photo.GatewayWaPhotoPort
@@ -34,6 +35,7 @@ import dev.rosty.core.ops.NativePhoneOps
 import dev.rosty.core.ops.NativeQrOps
 import dev.rosty.core.ops.NativeSearchOps
 import dev.rosty.core.ops.NativeSharedOps
+import dev.rosty.core.ops.NativeWaLocalOps
 import dev.rosty.core.ops.PeopleOps
 import dev.rosty.core.ops.PhoneOps
 import dev.rosty.core.ops.QrOps
@@ -44,6 +46,7 @@ import dev.rosty.people.PeopleIndex
 import dev.rosty.people.WaFullPictures
 import dev.rosty.people.sync.PeopleStore
 import dev.rosty.people.sync.PeopleSyncRunner
+import dev.rosty.people.sync.PeopleSyncSource
 import dev.rosty.people.sync.PeopleSyncWork
 import dev.rosty.platform.calllog.AndroidBlocklistRepository
 import dev.rosty.platform.calllog.AndroidCallLogRepository
@@ -56,12 +59,15 @@ import dev.rosty.platform.contacts.ShortcutsRepository
 import dev.rosty.platform.identity.PhoneNumbers
 import dev.rosty.platform.system.permissions.AppPermissions
 import dev.rosty.platform.system.permissions.PermissionGroup
+import dev.rosty.platform.wa.local.AndroidWaLocalKeys
 import dev.rosty.shell.ShellContainer
 import dev.rosty.shell.settings.CommonSettings
+import dev.rosty.wa.WaLinkState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -178,12 +184,20 @@ open class ContactsContainer(
     val peopleSync: PeopleSync by lazy { createPeopleSync().also { it.start() } }
 
     /**
+     * The on-device people link (AD-WA13): the "Names and Photos From" setting, its link flow, and the link the sync
+     * uses when the user chose this phone over the gateway.
+     */
+    val localPeople: LocalPeople by lazy { createLocalPeople() }
+
+    /**
      * [peopleSync] while Contacts' WhatsApp vault is open, else null (`plans/wa-vault.md` 13.3): a run of the worker
      * (the 12-hourly one, its continuation, a start from the app) that finds the vault locked makes no gateway request
      * and ends at once. It is not lost: the next unlock runs the foreground trigger ([unlockedWhatsApp]), which syncs
      * when the last run is older than the period, so the deferred run costs the gateway nothing extra.
      */
     suspend fun peopleSyncWhenUnlocked(): PeopleSync? {
+        // The on-device link has its own key (no vault): it syncs while the vault is locked.
+        if (localPeople.source.value == PeopleSyncSource.LOCAL) return peopleSync
         val vault = waVault
         vault.refresh()
         if (vault.unlocked) return peopleSync
@@ -277,7 +291,34 @@ open class ContactsContainer(
             request = { start -> PeopleSyncWorker.startNow(context, start) },
             dropContinuation = { PeopleSyncWork.dropContinuation(context) },
             bundleDir = File(context.cacheDir, PeopleSyncRunner.BUNDLE_DIR),
+            source = localPeople.source,
+            local = localPeople,
+            localLinked = localPeople.linked,
         )
+
+    protected open fun createLocalPeople(): LocalPeople =
+        LocalPeople(
+            ops = NativeWaLocalOps(rust),
+            qr = qr,
+            dir = context.noBackupFilesDir.absolutePath,
+            keys = AndroidWaLocalKeys(context.noBackupFilesDir),
+            prefs = context.getSharedPreferences(LocalPeople.PREFS, Context.MODE_PRIVATE),
+            scope = scope,
+            ready = { rustReady() },
+            onSourceChanged = { source ->
+                val ready =
+                    when (source) {
+                        PeopleSyncSource.LOCAL -> localPeople.linked.value
+                        PeopleSyncSource.GATEWAY -> wa.linkState.value is WaLinkState.Connected
+                        else -> false
+                    }
+                if (ready) peopleSync.syncNow()
+            },
+            beforeUnlink = {
+                peopleSync.stop()
+                withTimeoutOrNull(UNLINK_STOP_MS) { peopleSync.runner.status.first { !it.active } }
+            },
+        ).also { it.refresh() }
 
     /** E.164 numbers worth asking WhatsApp about: the recent callers first, then the address book. */
     protected open suspend fun peopleNumbers(): List<String> =
@@ -310,3 +351,6 @@ private const val PEOPLE_PREFS = "people-sync"
 
 /** The people sync's cross-process guard, in `noBackupFilesDir`. */
 private const val PEOPLE_LOCK = "people-sync.lock"
+
+/** How long an unlink waits for the running people sync to let go of the on-device link. */
+private const val UNLINK_STOP_MS = 5_000L

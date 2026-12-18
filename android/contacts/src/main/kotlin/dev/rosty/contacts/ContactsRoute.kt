@@ -81,6 +81,10 @@ sealed interface ContactsRoute {
     @Serializable
     data object WhatsAppSettings : ContactsRoute
 
+    /** "Names and Photos From": the people sync's source and the on-device link (AD-WA13). */
+    @Serializable
+    data object PeopleSource : ContactsRoute
+
     /** The Settings choice pages and the summary (E4.15). */
     @Serializable
     data object SettingsNameFormat : ContactsRoute
@@ -204,6 +208,13 @@ fun chromeFor(
 
         ContactsRoute.WhatsAppSettings -> {
             ChromeSpec(TabBarMode.Visible, largeTitle = "WhatsApp")
+        }
+
+        ContactsRoute.PeopleSource -> {
+            ChromeSpec(
+                TabBarMode.Visible,
+                largeTitle = text(UiText.Res(R.string.settings_people_source)),
+            )
         }
 
         ContactsRoute.SettingsNameFormat -> {

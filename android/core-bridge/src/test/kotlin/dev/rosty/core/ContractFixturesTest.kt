@@ -16,6 +16,7 @@ import dev.rosty.core.ops.StopsOps
 import dev.rosty.core.ops.TilesOps
 import dev.rosty.core.ops.VaultOps
 import dev.rosty.core.ops.WaIdBookOps
+import dev.rosty.core.ops.WaLocalOps
 import dev.rosty.core.ops.WaOps
 import dev.rosty.core.ops.WaSettingsOps
 import dev.rosty.core.ops.WaSyncOps
@@ -85,6 +86,7 @@ class ContractFixturesTest {
                 "WaSyncOps" to WaSyncOps.ops,
                 "WaIdBookOps" to WaIdBookOps.ops,
                 "VaultOps" to VaultOps.ops,
+                "WaLocalOps" to WaLocalOps.ops,
             )
         val missing =
             facades.flatMap { (facade, ops) ->

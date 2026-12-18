@@ -74,7 +74,8 @@ fun ContactsSettingsEntry(
             }
         }
     }
-    ContactsSettingsPage(state, container.commonSettings, links, viewModel::onAction)
+    val peopleSource by container.localPeople.source.collectAsState()
+    ContactsSettingsPage(state, container.commonSettings, links, viewModel::onAction, peopleSource)
 }
 
 @Composable

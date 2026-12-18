@@ -835,6 +835,11 @@ name) when the gateway knows it. Client: `groups()`, `group(jid)`.
 
 ## People sync job
 
+Contacts can instead look people up from its own on-device WhatsApp link (Settings, "Names and
+Photos From", This Phone; `docs/architecture.md` AD-WA13). Then no lookup, profile or picture
+request for people sync reaches the gateway; Phone still syncs through it, and messages and calls
+always do.
+
 People sync v3 (`_bmad-output/kotlin-ui/plans/people-sync-v3.md`): instead of one paced
 request per contact step, the app hands the gateway its numbers once; the gateway looks
 them up, asks for the profiles and fetches the pictures as one **job**, at the same pace

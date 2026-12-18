@@ -3165,6 +3165,7 @@ dependencies = [
  "rosty_geo",
  "rosty_tiles",
  "rosty_wa_client",
+ "rosty_wa_local",
  "rosty_wa_proto",
  "serde",
  "serde_json",
@@ -3215,6 +3216,34 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "ureq",
  "webpki-roots",
+]
+
+[[package]]
+name = "rosty_wa_local"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-channel",
+ "async-lock",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "env_logger",
+ "futures",
+ "getrandom 0.3.4",
+ "log",
+ "rosty_wa_proto",
+ "rustls",
+ "rustls-graviola",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "ureq",
+ "webpki-roots",
+ "whatsapp-rust",
+ "zeroize",
 ]
 
 [[package]]
