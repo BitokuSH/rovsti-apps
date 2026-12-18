@@ -145,6 +145,7 @@ pub fn all() -> impl Iterator<Item = &'static OpSpec> {
         .chain(super::wa_identity::OPS.iter())
         .chain(super::wa_idbook::OPS.iter())
         .chain(super::vault::OPS.iter())
+        .chain(super::wa_local::OPS.iter())
 }
 
 /// The op with this wire name.

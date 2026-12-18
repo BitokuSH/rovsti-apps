@@ -27,6 +27,7 @@ rosty_geo = { path = "crates/rosty_geo" }
 rosty_tiles = { path = "crates/rosty_tiles" }
 rosty_wa_proto = { path = "crates/rosty_wa_proto" }
 rosty_wa_client = { path = "crates/rosty_wa_client" }
+rosty_wa_local = { path = "crates/rosty_wa_local" }
 
 thiserror = "2"
 log = "0.4"

@@ -1,0 +1,39 @@
+[package]
+name = "rosty_wa_local"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Contacts' on-device, people-only WhatsApp linked device (pure-Rust TLS, sealed snapshot store)."
+
+[dependencies]
+aes-gcm.workspace = true
+async-channel.workspace = true
+async-lock = "3"
+async-trait = "0.1"
+base64.workspace = true
+bytes = "1"
+futures.workspace = true
+getrandom.workspace = true
+log.workspace = true
+rosty_wa_proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "time", "sync"] }
+zeroize.workspace = true
+# Pure-Rust crypto only, like rosty_wa_client: `ring` and `aws-lc-rs` need a C toolchain (the NDK).
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# No default features: its tokio transport, ureq client and SQLite store build C code (ring, sqlite). This crate brings
+# its own transport, HTTP client and store.
+whatsapp-rust = { version = "0.7", default-features = false, features = ["tokio-runtime", "tokio-native"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+env_logger.workspace = true

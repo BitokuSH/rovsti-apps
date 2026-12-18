@@ -301,6 +301,21 @@ wait_until_ms?, wait_source?, eta_ms?, records?, pictures?, bytes?, mine?}`; `la
 attempt_ms?`. A bundle part commits the book once and only when something changed; an unchanged run writes only
 `people-sync.json`.
 
+On-device people link (`rosty_wa_local`, plan `_bmad-output/kotlin-ui/plans/wa-local-people.md`): Contacts' own linked
+device, used only for people sync. Requests that open the sealed file (`noBackupFilesDir/wa-local.bin`) carry `key_b64`
+(32 bytes, unwrapped by Kotlin from a Keystore key for the call). `wa_local.stored {dir?, key_b64}` answers `{linked,
+phone?, linked_ms, connected_ms}` without the network; `wa_local.open {dir?, key_b64, pair, pair_phone?}` answers
+`{handle, state}` (no device and `pair: false`: `not_found {code: not_linked}`); `wa_local.wait {handle, wait_ms}` answers
+the state when it changes or after `wait_ms` (at most 30 s): `{state: connecting}`, `{state: pairing, qr?, pair_code?,
+valid_ms}`, `{state: connected, phone?}`, `{state: logged_out}`, `{state: banned, until_ms}`, `{state: failed, message}`;
+`wa_local.lookup {handle, jids}` and `wa_local.profiles {handle, jids}` answer the shapes of `wa.lookup_users` and
+`wa.profiles`; `wa_local.picture {handle, jid, known_id?, out_dir?}` answers `{kind: image, id, size, path}` (the caller
+reads and deletes the file), `{kind: unchanged}` or `{kind: none}`; `wa_local.close {handle}` seals the store and answers
+`{closed}`; `wa_local.unlink {handle?, dir?}` removes the device (WhatsApp is told when the run is connected) and deletes
+the file, answering `{told_whatsapp}`. Errors: `not_found {code: not_open}`, `invalid {code: rate_limited,
+retry_after_ms?, source: whatsapp}`, `invalid {code: not_connected}`, `auth {code: logged_out}`, `auth {code: sealed}`,
+`network`, `io`.
+
 The gateway's people job: `wa.people_sync_start {handle, mode, entries}` answers `{supported: true, status}` or
 `{supported: false}` (a gateway without the job routes: the router's bare 404); `wa.people_sync_status {handle, job_id,
 rev?, wait_ms?}` answers `{status}` (a long-poll of at most 25 s) or `{gone: true}`; `wa.people_sync_bundle {handle,
@@ -639,6 +654,7 @@ Phone backup: `phone.backup_export` / `phone.backup_import` (pure; Kotlin reads 
 | `rosty_app_core::permission::Access` | messages | platform | op | messages.access |
 | `rosty_app_core::people` | contacts,phone | people | op | people.upsert, people.lookup, people.plan, people.snapshot |
 | `rosty_app_core::people_sync` | contacts,phone | people | op | people.sync_status, people.sync_begin, people.sync_next, people.sync_report, people.sync_stop |
+| `rosty_wa_local` (on-device people link) | contacts | people | op | wa_local.stored, wa_local.open, wa_local.wait, wa_local.lookup, wa_local.profiles, wa_local.picture, wa_local.close, wa_local.unlink |
 | `rosty_app_core::wa_sync` | messages | wa | op | wa_sync.open, wa_sync.open_page, wa_sync.focus, wa_sync.cache_save, wa_sync.history_save, wa_sync.close, wa_sync.plan, wa_sync.apply_events, wa_sync.store_chats, wa_sync.store_page, wa_sync.older, wa_sync.chats, wa_sync.thread, wa_sync.message, wa_sync.starred, wa_sync.outbox_enqueue, wa_sync.outbox_due, wa_sync.outbox_settle, wa_sync.outbox_cancel, wa_sync.outbox_edit, wa_sync.outbox_retry, wa_sync.outbox, wa_sync.media_set, wa_sync.media, wa_sync.media_evict, wa_sync.media_policy, wa_sync.media_enqueue, wa_sync.media_due, wa_sync.media_settle, wa_sync.media_keep, wa_sync.media_reconcile, wa_sync.media_stats, wa_sync.media_cap, wa_sync.chat_media, wa_sync.media_viewed, wa_sync.expire, wa_sync.mark_played, wa_sync.note_status, wa_sync.account_changed, wa_sync.history, wa_sync.wipe, wa_sync.group_store, wa_sync.group_read, wa_sync.identity_resolve, wa_sync.rekeyed_since, wa_sync.identity_numbers, wa_sync.identity_catch_up, wa_sync.identity_observe, wa_sync.search, wa_sync.search_index_step, wa_sync.blocked_store, wa_sync.blocked_set, wa_sync.blocked_read, wa_sync.setting_get, wa_sync.setting_set, wa_sync.history_read, wa_sync.history_asked |
 | `rosty_core::wa_identity::parse` | messages,phone | wa | op | wa_identity.parse |
 | `rosty_app_core::phone::wa_idbook` | phone | wa | op | wa_idbook.snapshot, wa_idbook.catch_up, wa_idbook.learn, wa_idbook.account, wa_idbook.wipe |
