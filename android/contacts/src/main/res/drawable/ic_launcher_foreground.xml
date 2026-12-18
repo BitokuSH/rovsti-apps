@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Launcher glyph: two people whose shoulders lock together like jigsaw pieces, people who fit together.
      Image-model concept traced to paths with VTracer (not hand drawn), inside the 66 dp safe zone of the 108 dp
-     adaptive icon. Glass variant: the fill fades from 78% to 50% white top to bottom, and a 1.1 dp rim catches light
-     at the top (100%) and fades to 35% at the bottom. ic_launcher_monochrome is the opaque copy for themed icons. -->
+     adaptive icon. Glass variant: the fill fades from 97% white at the top to 25% at the bottom, and a 1.1 dp rim catches light
+     at the top (100%) and fades to 45% at the bottom. ic_launcher_monochrome is the opaque copy for themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -26,8 +26,8 @@
                     android:startY="244.3"
                     android:endX="0"
                     android:endY="1039.7"
-                    android:startColor="#C7FFFFFF"
-                    android:endColor="#80FFFFFF" />
+                    android:startColor="#F7FFFFFF"
+                    android:endColor="#40FFFFFF" />
             </aapt:attr>
             <aapt:attr name="android:strokeColor">
                 <gradient
@@ -37,7 +37,7 @@
                     android:endX="0"
                     android:endY="1039.7"
                     android:startColor="#FFFFFFFF"
-                    android:endColor="#59FFFFFF" />
+                    android:endColor="#73FFFFFF" />
             </aapt:attr>
         </path>
         <path
@@ -52,8 +52,8 @@
                     android:startY="244.3"
                     android:endX="0"
                     android:endY="1039.7"
-                    android:startColor="#C7FFFFFF"
-                    android:endColor="#80FFFFFF" />
+                    android:startColor="#F7FFFFFF"
+                    android:endColor="#40FFFFFF" />
             </aapt:attr>
             <aapt:attr name="android:strokeColor">
                 <gradient
@@ -63,7 +63,7 @@
                     android:endX="0"
                     android:endY="1039.7"
                     android:startColor="#FFFFFFFF"
-                    android:endColor="#59FFFFFF" />
+                    android:endColor="#73FFFFFF" />
             </aapt:attr>
         </path>
     </group>
