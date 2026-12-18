@@ -168,6 +168,16 @@ class HomeGestureTest : ShotTest() {
         assertTrue("the buttons ride above the sheet", bottom(HomeTags.Buttons) <= top("sheet"))
     }
 
+    /** The owner's request: the scale bar and the attribution lie in the tab bar's row, under the button column. */
+    @Test fun theFooterLiesInTheTabBarRowAndRidesWithIt() {
+        start()
+        // The folded circle's row: 68 dp over the bar's 8 dp margin, riding the sheet with the bar.
+        assertEquals(bottom(HomeTags.TabBar) - 8f * density, bottom(HomeTags.MapFooter), 2f)
+        assertEquals(68f * density, bottom(HomeTags.MapFooter) - top(HomeTags.MapFooter), 2f)
+        assertTrue("under the button column", top(HomeTags.MapFooter) >= bottom(HomeTags.Buttons))
+        assertTrue("above the sheet at peek", bottom(HomeTags.MapFooter) <= top("sheet"))
+    }
+
     private companion object {
         val SHORT = 80.dp
         val TALL = 200.dp
