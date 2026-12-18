@@ -25,6 +25,7 @@ import dev.rosty.contacts.people.PeopleSync
 import dev.rosty.contacts.recent.RecentPage
 import dev.rosty.contacts.settings.ContactsSettingsEntry
 import dev.rosty.contacts.settings.NameFormatEntry
+import dev.rosty.contacts.settings.PeopleSourceEntry
 import dev.rosty.contacts.settings.ReminderTimeEntry
 import dev.rosty.contacts.settings.SaveToEntry
 import dev.rosty.contacts.settings.SettingsLinks
@@ -119,6 +120,7 @@ fun ContactsApp(
                         )
                     },
                     openSyncDetails = { navigator.push(ContactsRoute.Logs(tag = PeopleSync.TAG)) },
+                    openPeopleSource = { navigator.push(ContactsRoute.PeopleSource) },
                 ),
             )
         }
@@ -150,6 +152,7 @@ fun ContactsApp(
             ReminderTimeEntry(rememberContactsSettingsViewModel(container), pop, popToRoot)
         }
         entry<ContactsRoute.WhatsAppSettings> { WhatsAppSettingsEntry(container) }
+        entry<ContactsRoute.PeopleSource> { PeopleSourceEntry(container, pop, popToRoot) }
         entry<ContactsRoute.Appearance> { AppearanceEntry(container.commonSettings, pop, popToRoot) }
         entry<ContactsRoute.Haptics> { HapticsEntry(container.commonSettings, pop, popToRoot) }
         entry<ContactsRoute.About> {

@@ -26,7 +26,6 @@ import dev.rosty.core.model.people.SyncStopped
 import dev.rosty.core.model.people.SyncWire
 import dev.rosty.core.model.wa.InstanceState
 import dev.rosty.core.model.wa.PictureAnswer
-import dev.rosty.core.model.wa.PictureBody
 import dev.rosty.core.model.wa.WaProfile
 import dev.rosty.core.ops.PeopleOps
 import dev.rosty.core.ops.WaGateway
@@ -161,6 +160,10 @@ class PeopleSyncRunner(
     private val bundleDir: File? = null,
     /** Runs the gateway cancel of the user's Stop, outside the slice that is being cancelled. */
     private val background: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** Who answers the people steps now: a [PeopleSyncSource] (AD-WA13). Contacts' setting; Phone uses the gateway. */
+    private val source: suspend () -> String = { PeopleSyncSource.GATEWAY },
+    /** The on-device link of [PeopleSyncSource.LOCAL]; null where the app has none (Phone). */
+    private val local: LocalPeopleLink? = null,
 ) {
     private val running = Mutex()
     private val state = MutableStateFlow(RunnerState())
@@ -279,6 +282,73 @@ class PeopleSyncRunner(
         start: String,
         sliceMs: Long?,
         stopsAtStart: Long,
+    ): SliceResult =
+        when (source()) {
+            PeopleSyncSource.LOCAL -> {
+                localSlice(start, sliceMs, stopsAtStart)
+            }
+
+            PeopleSyncSource.OFF -> {
+                RostyLog.event(TAG, "slice_skipped", "reason" to "source_off")
+                SliceResult.NotLinked
+            }
+
+            else -> {
+                gatewaySlice(start, sliceMs, stopsAtStart)
+            }
+        }
+
+    /**
+     * A slice answered by the on-device link (AD-WA13): v2 steps only (`jobs = false`), under its own link identity, so
+     * a switch between the gateway and the phone starts a fresh run. No live picture passes (the gateway's events drive
+     * those). The run connects on the first step and is always closed; a slice that asked nothing still connects now
+     * and then ([KEEP_ALIVE_MS]), since WhatsApp drops a companion that stays away for weeks.
+     */
+    private suspend fun localSlice(
+        start: String,
+        sliceMs: Long?,
+        stopsAtStart: Long,
+    ): SliceResult {
+        val link = local ?: return SliceResult.NotLinked
+        if (start == SyncWire.START_LIVE_PICTURES) return SliceResult.Done
+        val stored = link.stored()
+        if (stored == null || !stored.linked) {
+            RostyLog.event(TAG, "slice_skipped", "reason" to "not_linked", "link" to "local")
+            return SliceResult.NotLinked
+        }
+        val session = link.session()
+        try {
+            val result =
+                drive(
+                    SyncBeginRequest(
+                        dir = store.dataDir,
+                        nowMs = clock(),
+                        instanceId = PeopleSyncSource.LOCAL,
+                        gatewayUrl = PeopleSyncSource.LOCAL,
+                        numbers = numbers(),
+                        start = start,
+                        sliceMs = sliceMs,
+                        jobs = false,
+                    ),
+                    live = false,
+                    executor = session,
+                    gateway = null,
+                    stopsAtStart = stopsAtStart,
+                )
+            if (!session.used && clock() - stored.connectedMs > KEEP_ALIVE_MS) {
+                val out = session.connect()
+                RostyLog.event(TAG, "keep_alive", "ok" to (out is Outcome.Ok))
+            }
+            return result
+        } finally {
+            withContext(NonCancellable) { session.close() }
+        }
+    }
+
+    private suspend fun gatewaySlice(
+        start: String,
+        sliceMs: Long?,
+        stopsAtStart: Long,
     ): SliceResult {
         val waitStart = clock()
         val settled = withTimeoutOrNull(LINK_WAIT_MS) { wa.settled.first { it } } != null
@@ -301,19 +371,36 @@ class PeopleSyncRunner(
         val live = start == SyncWire.START_LIVE_PICTURES
         if (!live) clearBundleDir()
         val targets = if (live) emptyList() else numbers()
-        val begin =
-            ops.syncBegin(
-                SyncBeginRequest(
-                    dir = store.dataDir,
-                    nowMs = clock(),
-                    instanceId = link.status.instanceId,
-                    gatewayUrl = gatewayUrl(),
-                    numbers = targets,
-                    start = start,
-                    sliceMs = sliceMs,
-                    jobs = true,
-                ),
-            )
+        return drive(
+            SyncBeginRequest(
+                dir = store.dataDir,
+                nowMs = clock(),
+                instanceId = link.status.instanceId,
+                gatewayUrl = gatewayUrl(),
+                numbers = targets,
+                start = start,
+                sliceMs = sliceMs,
+                jobs = true,
+            ),
+            live = live,
+            executor = GatewayExecutor(gateway),
+            gateway = gateway,
+            stopsAtStart = stopsAtStart,
+        )
+    }
+
+    /**
+     * Begins the planner's slice and runs its steps until it stops: the people steps go to [executor], the job steps
+     * (people sync v3) to [gateway] (null: the planner was begun without jobs and never asks for them).
+     */
+    private suspend fun drive(
+        request: SyncBeginRequest,
+        live: Boolean,
+        executor: PeopleExecutor,
+        gateway: WaGateway?,
+        stopsAtStart: Long,
+    ): SliceResult {
+        val begin = ops.syncBegin(request)
         val begun =
             when (begin) {
                 is Outcome.Ok -> {
@@ -372,7 +459,7 @@ class PeopleSyncRunner(
                     }
 
                     else -> {
-                        val report = perform(gateway, step)
+                        val report = perform(executor, gateway, step)
                         val committed =
                             when (val out = ops.syncReport(SyncReportRequest(handle, clock(), rand(), report))) {
                                 is Outcome.Ok -> {
@@ -437,9 +524,10 @@ class PeopleSyncRunner(
 
     /** Remembers the job the slice follows, so a Stop can cancel it: only our own, while it works or holds a result. */
     private fun follow(
-        gateway: WaGateway,
+        gateway: WaGateway?,
         view: SyncJobView?,
     ) {
+        if (gateway == null) return
         following = view?.takeIf { it.mine && it.state in WORKING }?.let { Following(gateway, it.jobId) }
     }
 
@@ -469,20 +557,21 @@ class PeopleSyncRunner(
         )
     }
 
-    /** Performs one gateway step and words the answer as a report. */
+    /** Performs one step and words the answer as a report. */
     private suspend fun perform(
-        gateway: WaGateway,
+        executor: PeopleExecutor,
+        gateway: WaGateway?,
         step: SyncStep,
     ): SyncReport {
         val began = clock()
         return try {
             when (step.kind) {
                 SyncWire.STEP_LOOKUP -> {
-                    lookup(gateway, step.jids.orEmpty())
+                    lookup(executor, step.jids.orEmpty())
                 }
 
                 SyncWire.STEP_PROFILES -> {
-                    profiles(gateway, step.jids.orEmpty())
+                    profiles(executor, step.jids.orEmpty())
                 }
 
                 SyncWire.STEP_PLAN_PICTURES -> {
@@ -490,25 +579,19 @@ class PeopleSyncRunner(
                 }
 
                 SyncWire.STEP_PICTURE -> {
-                    picture(gateway, step.jid.orEmpty(), step.knownId)
+                    picture(executor, step.jid.orEmpty(), step.knownId)
                 }
 
-                SyncWire.STEP_JOB_START -> {
-                    jobStart(gateway, step)
-                }
-
-                SyncWire.STEP_JOB_WATCH -> {
-                    jobWatch(gateway, step)
-                }
-
-                SyncWire.STEP_JOB_FETCH -> {
-                    jobFetch(gateway, step)
-                }
-
-                SyncWire.STEP_JOB_DONE -> {
-                    // Its answer does not matter: the gateway drops a finished job by itself after a day.
-                    cancelOnGateway(gateway, step.jobId.orEmpty(), "done")
-                    SyncReport.jobClosed
+                SyncWire.STEP_JOB_START,
+                SyncWire.STEP_JOB_WATCH,
+                SyncWire.STEP_JOB_FETCH,
+                SyncWire.STEP_JOB_DONE,
+                -> {
+                    if (gateway == null) {
+                        SyncReport.error(SyncWire.OTHER, "job step ${step.kind} without a gateway")
+                    } else {
+                        jobStep(gateway, step)
+                    }
                 }
 
                 else -> {
@@ -534,11 +617,40 @@ class PeopleSyncRunner(
         }
     }
 
-    private suspend fun lookup(
+    /** The gateway's people job (people sync v3). */
+    private suspend fun jobStep(
         gateway: WaGateway,
+        step: SyncStep,
+    ): SyncReport =
+        when (step.kind) {
+            SyncWire.STEP_JOB_START -> {
+                jobStart(gateway, step)
+            }
+
+            SyncWire.STEP_JOB_WATCH -> {
+                jobWatch(gateway, step)
+            }
+
+            SyncWire.STEP_JOB_FETCH -> {
+                jobFetch(gateway, step)
+            }
+
+            SyncWire.STEP_JOB_DONE -> {
+                // Its answer does not matter: the gateway drops a finished job by itself after a day.
+                cancelOnGateway(gateway, step.jobId.orEmpty(), "done")
+                SyncReport.jobClosed
+            }
+
+            else -> {
+                SyncReport.error(SyncWire.OTHER, "unknown step ${step.kind}")
+            }
+        }
+
+    private suspend fun lookup(
+        executor: PeopleExecutor,
         jids: List<String>,
     ): SyncReport =
-        when (val answer = gateway.lookupUsers(jids)) {
+        when (val answer = executor.lookupUsers(jids)) {
             is Outcome.Ok -> {
                 val found =
                     answer.value
@@ -553,10 +665,10 @@ class PeopleSyncRunner(
         }
 
     private suspend fun profiles(
-        gateway: WaGateway,
+        executor: PeopleExecutor,
         jids: List<String>,
     ): SyncReport =
-        when (val answer = gateway.profiles(jids)) {
+        when (val answer = executor.profiles(jids)) {
             is Outcome.Ok -> {
                 val (real, empty) = answer.value.partition(::isAnswered)
                 SyncReport.profiles(jids, real.map(::profileUpdate), empty.map { it.jid })
@@ -568,13 +680,13 @@ class PeopleSyncRunner(
         }
 
     private suspend fun picture(
-        gateway: WaGateway,
+        executor: PeopleExecutor,
         jid: String,
         knownId: String?,
     ): SyncReport =
         // The full picture (S12): WhatsApp's preview is ~96 px and looks blurry in a header avatar. It is stored
         // downscaled to PICTURE_PX; the request counts against the planner's picture pace like any other.
-        when (val answer = gateway.picture(PictureBody(jid, full = true, knownId = knownId))) {
+        when (val answer = executor.picture(jid, knownId)) {
             is Outcome.Ok -> {
                 SyncReport.picture(jid, pictureResult(jid, answer.value))
             }
@@ -813,6 +925,9 @@ class PeopleSyncRunner(
 
         /** Between background slices when nothing is throttled (`people_sync::CONTINUE_DELAY_MS`). */
         const val CONTINUE_DELAY_MS = 60_000L
+
+        /** A local slice that asked nothing still connects when the link has been away this long (AD-WA13). */
+        const val KEEP_ALIVE_MS = 6L * 24 * 60 * 60_000
 
         /** Budget of a live picture pass (`people_sync::LIVE_SLICE_MS`). */
         const val LIVE_SLICE_MS = 30_000L

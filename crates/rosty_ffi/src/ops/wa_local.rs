@@ -207,13 +207,7 @@ fn open(req: OpenReq) -> Result<OpenAns, FfiError> {
 }
 
 fn open_cases() -> Vec<Case> {
-    vec![
-        Case::named(
-            "not_linked",
-            json!({"dir": "$DIR", "key_b64": FIXTURE_KEY, "pair": false}),
-        )
-        .seeded("people"),
-    ]
+    vec![Case::new(json!({"dir": "$DIR", "key_b64": FIXTURE_KEY, "pair": false})).seeded("people")]
 }
 
 // ---- wa_local.wait
@@ -232,10 +226,7 @@ fn wait(req: WaitReq) -> Result<LinkState, FfiError> {
 }
 
 fn wait_cases() -> Vec<Case> {
-    vec![Case::named(
-        "not_open",
-        json!({"handle": UNKNOWN_HANDLE, "wait_ms": 0}),
-    )]
+    vec![Case::new(json!({"handle": UNKNOWN_HANDLE, "wait_ms": 0}))]
 }
 
 // ---- wa_local.lookup / wa_local.profiles
@@ -251,8 +242,7 @@ fn lookup(req: JidsReq) -> Result<Vec<WaUser>, FfiError> {
 }
 
 fn lookup_cases() -> Vec<Case> {
-    vec![Case::named(
-        "not_open",
+    vec![Case::new(
         json!({"handle": UNKNOWN_HANDLE, "jids": ["100000000001@s.whatsapp.net"]}),
     )]
 }
@@ -262,8 +252,7 @@ fn profiles(req: JidsReq) -> Result<Vec<WaProfile>, FfiError> {
 }
 
 fn profiles_cases() -> Vec<Case> {
-    vec![Case::named(
-        "not_open",
+    vec![Case::new(
         json!({"handle": UNKNOWN_HANDLE, "jids": ["100000000001@s.whatsapp.net"]}),
     )]
 }
@@ -289,8 +278,7 @@ fn picture(req: PictureReq) -> Result<PictureFetch, FfiError> {
 }
 
 fn picture_cases() -> Vec<Case> {
-    vec![Case::named(
-        "not_open",
+    vec![Case::new(
         json!({"handle": UNKNOWN_HANDLE, "jid": "100000000001@s.whatsapp.net"}),
     )]
 }

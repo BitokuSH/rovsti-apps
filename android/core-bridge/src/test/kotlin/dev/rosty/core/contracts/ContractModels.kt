@@ -28,6 +28,7 @@ object AllContracts {
             WaSyncContracts,
             WaIdBookContracts,
             VaultContracts,
+            WaLocalContracts,
         )
 
     val models: Map<String, KSerializer<*>> =

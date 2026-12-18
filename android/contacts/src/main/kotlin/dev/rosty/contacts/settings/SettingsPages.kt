@@ -83,6 +83,8 @@ class SettingsLinks(
     val openCommon: (CommonSettingsPage) -> Unit = {},
     /** Developer mode's Logs page on the `sync` tag ("Sync Details"). */
     val openSyncDetails: () -> Unit = {},
+    /** "Names and Photos From" (AD-WA13). */
+    val openPeopleSource: () -> Unit = {},
 )
 
 /** Test tags of the Settings pages of Contacts. */
@@ -103,15 +105,16 @@ object SettingsTags {
     const val PeopleContinue = "contacts-settings-people-continue"
     const val PeopleDetails = "contacts-settings-people-details"
     const val PeopleProgress = "contacts-settings-people-progress"
+    const val PeopleSource = "contacts-settings-people-source"
 
     fun choice(index: Int): String = "contacts-settings-choice-$index"
 }
 
 @Composable
-private fun Tile(icon: ImageVector) = rememberVectorPainter(icon)
+internal fun Tile(icon: ImageVector) = rememberVectorPainter(icon)
 
 @Composable
-private fun ValueChevron(value: String) {
+internal fun ValueChevron(value: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Gap),
@@ -131,7 +134,7 @@ private fun ValueChevron(value: String) {
 
 /** An action row opens a picker or runs at once, so its slot holds no chevron. */
 @Composable
-private fun NoChevron() = Spacer(Modifier.size(SettingsMetrics.CheckSlot))
+internal fun NoChevron() = Spacer(Modifier.size(SettingsMetrics.CheckSlot))
 
 private fun nameFormatName(value: NameFormat) =
     when (value) {
@@ -155,6 +158,8 @@ fun ContactsSettingsPage(
     settings: CommonSettings,
     links: SettingsLinks,
     onAction: (SettingsAction) -> Unit,
+    /** The people sync's [dev.rosty.people.sync.PeopleSyncSource]; null hides its row (tests that do not ask). */
+    peopleSource: String? = null,
 ) {
     SettingsPage(
         title = stringResource(R.string.tab_settings),
@@ -402,7 +407,23 @@ fun ContactsSettingsPage(
                         },
                         onClick = links.whatsApp,
                     ),
-                ),
+                ) +
+                    listOfNotNull(
+                        peopleSource?.let { source ->
+                            IosSettingsItem(
+                                icon = Tile(RostyIcons.Photo),
+                                title = {
+                                    IosText(
+                                        stringResource(R.string.settings_people_source),
+                                        Modifier.testTag(SettingsTags.PeopleSource),
+                                    )
+                                },
+                                trailingContent = { ValueChevron(peopleSourceName(source)) },
+                                trailingShrinks = true,
+                                onClick = links.openPeopleSource,
+                            )
+                        },
+                    ),
         )
         state.peopleSync?.let { PeopleSyncGroup(it, onAction, links.openSyncDetails) }
         CommonSettingsGroup(settings, links.openCommon)
@@ -557,7 +578,7 @@ private fun SyncProgressBar(fraction: Float) {
 
 /** The footer under a group, in the same inset as the group titles. */
 @Composable
-private fun SettingsFootnote(text: String) {
+internal fun SettingsFootnote(text: String) {
     SettingsFooter(text)
     Spacer(Modifier.height(SettingsMetrics.AfterFooter))
 }

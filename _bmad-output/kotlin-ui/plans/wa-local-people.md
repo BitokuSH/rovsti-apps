@@ -113,3 +113,37 @@ library** on the phone; it does not hide your chat partners from your own gatewa
 - **Linked-device slot**: the local device uses one of 4 slots. The settings row says so before linking.
 - **Idle unlink**: WhatsApp drops idle linked devices; the 7-day forced connect covers it, and relinking is one QR.
 - **Battery**: no persistent socket; a sync run is the only time the local device is online.
+
+## 9. As built (deviations from this plan)
+
+- **Key.** The snapshot is sealed with Contacts' own 32-byte key (`AndroidWaLocalKeys`, wrapped by the Keystore
+  AES key `rosty.wa.local`, no user authentication), not the wa-vault data key: the background worker must open the
+  link while the vault is locked. Unlink deletes the file and that key; switching to "Off" keeps the link.
+- **Ops.** `wa_local.stored|open|wait|lookup|profiles|picture|close|unlink` instead of `people.local_*`; the planner
+  got no `Mode::Local`: the local executor answers the v2 steps with the gateway's shapes, and the runner begins
+  local slices with `jobs = false` and the link identity `local`.
+- **Store.** A serde snapshot implementing whatsapp-rust's store traits (no `InMemoryBackend` plus dump), sealed as
+  `RWL1` with AES-256-GCM, mode 0600, atomic writes.
+- **Transport.** tokio-tungstenite 0.30 and ureq 3 over rustls with `rustls-graviola` from round 1, so the crate
+  checks for `aarch64-linux-android` without an NDK.
+- **Size.** `librosty_ffi.so` is one library shared by every app, so all four APKs grow, not only Contacts.
+- **Keep-alive.** A local slice that asked nothing connects when the last connection is over 6 days old.
+
+## 10. Owner device test list
+
+1. Contacts, Settings, Names and Photos From, This Phone: the page shows the 4-slot note; Link With QR Code shows a
+   QR; scan it in WhatsApp, Linked Devices. The page shows Linked with your number, and "Rosty Contacts" appears in
+   WhatsApp's list.
+2. Repeat with Link With Phone Number on a fresh link: an 8-character code appears and is accepted by WhatsApp.
+3. A first sync runs by itself after linking: the sync rows count lookups, names, photos; photos appear in Contacts,
+   Phone and Messages. Check the gateway logs: no `contacts/lookup`, `contacts/profiles`, `picture` or
+   `people/sync` request from this phone during the run.
+4. Your main phone keeps showing you online/offline as before (the link never shows as online).
+5. Lock the WhatsApp vault and run Sync Now: the local sync still runs.
+6. Remove "Rosty Contacts" in WhatsApp, then Sync Now: that run stops, the link file is deleted, the sync rows hide
+   and the page offers linking again.
+7. Unlink This Phone with the phone online: the device disappears from WhatsApp's list; the source falls back to
+   Gateway; synced names and photos stay.
+8. Leave the phone without a sync for 7+ days (or set the clock forward): the next periodic run connects and the
+   device stays linked.
+9. Switch back to Gateway: the next sync runs through the gateway as before.

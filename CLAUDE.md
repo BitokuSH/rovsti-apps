@@ -10,7 +10,10 @@
 - Keep domain logic in platform-free crates (`rosty_core`, `rosty_geo`) with unit tests. JNI code (`rosty_ffi`) stays
   thin; Android platform glue is Kotlin (`android/platform`).
 - Everything is local except WhatsApp, which runs on the user's gateway
-  (`services/wa_gateway`). Apps reach it only through `rosty_wa_client`. A
+  (`services/wa_gateway`). Apps reach it only through `rosty_wa_client`. The one
+  exception: Contacts may link its own people-only WhatsApp device on the phone
+  (`rosty_wa_local`, AD-WA13) so people sync never touches the gateway; messages and
+  calls always go through the gateway. A
   linked WhatsApp instance is shared by apps via a connect key (link once in any app,
   or paste the key from another app). Stops also downloads map tiles from the
   user-chosen tile server (default the public VersaTiles server, `tiles.versatiles.org`)
