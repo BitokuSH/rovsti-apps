@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import dev.rosty.contacts.ContactsContainer
 import dev.rosty.contacts.R
 import dev.rosty.contacts.people.LocalLinkStep
@@ -263,10 +262,15 @@ private fun LinkGroup(
     GlassTextField(
         state = phone,
         placeholder = stringResource(R.string.settings_local_phone_hint),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(PeopleSourceTags.Phone),
+        modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Gap).testTag(PeopleSourceTags.Phone),
         leading = RostyIcons.Phone,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        onSubmit = { phone.text.toString().takeIf { it.any(Char::isDigit) }?.let(onLink) },
+        onSubmit = {
+            phone.text
+                .toString()
+                .takeIf { it.any(Char::isDigit) }
+                ?.let(onLink)
+        },
     )
     IosSettingsGroup(
         items =
@@ -296,9 +300,9 @@ private fun PairingGroup(
     onCancel: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.PairingGap),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.PairingGap),
     ) {
         val code = step.code
         if (code != null) {
@@ -311,11 +315,19 @@ private fun PairingGroup(
         } else {
             QrCode(
                 step.qr?.let { m -> QrModules(m.side) { x, y -> m[x, y] } },
-                Modifier.size(QR_SIDE).testTag(PeopleSourceTags.Qr),
+                Modifier.size(SettingsMetrics.QrSide).testTag(PeopleSourceTags.Qr),
             )
         }
         IosText(
-            stringResource(if (code != null) R.string.settings_local_pair_code_help else R.string.settings_local_qr_help),
+            stringResource(
+                if (code !=
+                    null
+                ) {
+                    R.string.settings_local_pair_code_help
+                } else {
+                    R.string.settings_local_qr_help
+                },
+            ),
             style = IosTheme.typography.footnote,
             color = IosTheme.colors.secondaryLabel,
             textAlign = TextAlign.Center,
@@ -353,5 +365,4 @@ private fun failureText(reason: String): Int =
         else -> R.string.settings_local_failed_other
     }
 
-private val QR_SIDE = 240.dp
 private const val CODE_GROUP = 4

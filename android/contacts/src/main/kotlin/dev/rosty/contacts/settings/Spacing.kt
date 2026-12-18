@@ -16,4 +16,8 @@ internal object SettingsMetrics {
     /** The people sync's progress bar under its status line. */
     val ProgressHeight = 4.dp
     val ProgressGap = 6.dp
+
+    /** The on-device link's pairing block: the QR card and the gaps around it. */
+    val QrSide = 240.dp
+    val PairingGap = 12.dp
 }
