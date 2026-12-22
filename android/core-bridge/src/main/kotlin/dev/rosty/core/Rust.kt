@@ -11,6 +11,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
 /**
@@ -35,6 +37,12 @@ interface RustCore {
 
 /** The real implementation: every call runs on [RustDispatcher]. */
 class NativeRustCore : RustCore {
+    private val language =
+        CoreLanguage { tag ->
+            val request = JsonObject(mapOf("tag" to JsonPrimitive(tag)))
+            Envelope.decode(RustNative.call("core.set_language", request.toString().encodeToByteArray())) is Outcome.Ok
+        }
+
     override suspend fun version(): Outcome<String> =
         call("core.version").let { outcome ->
             when (outcome) {
@@ -62,6 +70,7 @@ class NativeRustCore : RustCore {
             val start = Rust.awaitStart()
             if (start is Outcome.Err) return@withContext start
             val body = if (request is JsonNull) ByteArray(0) else request.toString().encodeToByteArray()
+            language.sync()
             Envelope.decode(RustNative.call(op, body))
         }
 
@@ -72,6 +81,7 @@ class NativeRustCore : RustCore {
         withContext(RustDispatcher) {
             RustThreading.assertNotMain()
             if (Rust.awaitStart() is Outcome.Err) return@withContext ""
+            language.sync()
             RustNative.headless(kind, json).orEmpty()
         }
 }

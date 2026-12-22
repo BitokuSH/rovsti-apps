@@ -288,6 +288,7 @@ core.fail.panic
 core.fail.parse
 core.fail.unsupported
 core.logs_drain
+core.set_language
 core.version
 date_detect.detect
 date_detect.detect.all_day

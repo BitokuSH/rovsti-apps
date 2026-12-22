@@ -552,6 +552,7 @@ Phone backup: `phone.backup_export` / `phone.backup_import` (pure; Kotlin reads 
 | `(bridge) core.data_dir` | - | bridge | op | core.data_dir |
 | `(bridge) core.fail` | - | bridge | op | core.fail |
 | `(bridge) core.logs_drain` | - | bridge | op | core.logs_drain |
+| `(bridge) core.set_language` | - | bridge | op | core.set_language |
 | `(bridge) core.panic` | - | bridge | op | core.panic |
 | `(bridge) core.emit_test` | - | bridge | op | core.emit_test |
 | `(qr) qr.encode` | contacts | qr | op | qr.encode |

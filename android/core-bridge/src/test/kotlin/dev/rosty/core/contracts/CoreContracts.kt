@@ -8,6 +8,8 @@ import dev.rosty.core.model.core.FailRequest
 import dev.rosty.core.model.core.LogsDrainAnswer
 import dev.rosty.core.model.core.LogsDrainRequest
 import dev.rosty.core.model.core.OkEnvelope
+import dev.rosty.core.model.core.SetLanguageAnswer
+import dev.rosty.core.model.core.SetLanguageRequest
 import dev.rosty.core.model.core.VersionInfo
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonNull
@@ -24,6 +26,8 @@ object CoreContracts : ContractModels {
             put("core.echo.answer", OkEnvelope.serializer(EchoProbe.serializer()))
             put("core.logs_drain.request", LogsDrainRequest.serializer())
             put("core.logs_drain.answer", OkEnvelope.serializer(LogsDrainAnswer.serializer()))
+            put("core.set_language.request", SetLanguageRequest.serializer())
+            put("core.set_language.answer", OkEnvelope.serializer(SetLanguageAnswer.serializer()))
             for (kind in RustErrorKinds.wire) {
                 put("core.fail.$kind.request", FailRequest.serializer())
                 put("core.fail.$kind.answer", ErrEnvelope.serializer())

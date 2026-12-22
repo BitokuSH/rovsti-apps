@@ -76,6 +76,8 @@ pub mod inbox_bulk;
 /// Inbox filter chips: matching, counts, visibility and labels.
 pub mod inbox_filter;
 /// OpenStreetMap links and share text for locations.
+/// The language of the sentences for people, set by the app; `say!` and `pick` choose between English and Turkish.
+pub mod lang;
 pub mod location_link;
 pub mod lru;
 pub mod message_info;

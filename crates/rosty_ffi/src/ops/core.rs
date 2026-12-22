@@ -5,7 +5,8 @@ use crate::envelope::{ErrorKind, FfiError};
 use crate::logbuf;
 use crate::op;
 use crate::state;
-use serde::Deserialize;
+use rosty_core::lang::{self, Lang};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub(super) const OPS: &[OpSpec] = &[
@@ -13,6 +14,13 @@ pub(super) const OPS: &[OpSpec] = &[
     op!("core.echo", Value, Value, echo, echo_cases),
     op!("core.data_dir", Value, Value, data_dir, data_dir_cases),
     op!("core.fail", Value, Value, fail, fail_cases),
+    op!(
+        "core.set_language",
+        LanguageReq,
+        LanguageAnswer,
+        set_language,
+        set_language_cases
+    ),
     op!(
         "core.logs_drain",
         DrainReq,
@@ -26,6 +34,31 @@ pub(super) const OPS: &[OpSpec] = &[
     #[cfg(any(test, feature = "test-ops"))]
     op!("core.emit_test", Value, Value, emit_test, no_cases),
 ];
+
+/// `core.set_language {tag}`: the language every later sentence is written in (`tr-TR`); unknown tags are English.
+#[derive(Deserialize)]
+pub(super) struct LanguageReq {
+    tag: String,
+}
+
+/// The language the core now writes: `en` or `tr`.
+#[derive(Serialize)]
+pub(super) struct LanguageAnswer {
+    language: &'static str,
+}
+
+fn set_language(req: LanguageReq) -> Result<LanguageAnswer, FfiError> {
+    let lang = Lang::from_tag(&req.tag);
+    lang::set(lang);
+    Ok(LanguageAnswer {
+        language: lang.tag(),
+    })
+}
+
+/// English only: the language is process-wide, so a Turkish case would change the fixtures of other ops.
+fn set_language_cases() -> Vec<Case> {
+    vec![Case::new(json!({"tag": "en-US"}))]
+}
 
 /// `core.logs_drain {after_seq, max?}`: the masked Rust log lines after `after_seq`.
 #[derive(Deserialize)]

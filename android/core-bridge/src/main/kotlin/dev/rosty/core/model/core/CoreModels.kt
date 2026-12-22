@@ -69,6 +69,18 @@ data class ErrEnvelope(
     val err: ErrorBody,
 )
 
+/** `core.set_language`: the language the core writes its sentences in, as a tag (`tr-TR`). */
+@Serializable
+data class SetLanguageRequest(
+    val tag: String,
+)
+
+/** The language the core now writes: `en` or `tr`. */
+@Serializable
+data class SetLanguageAnswer(
+    val language: String,
+)
+
 /** `core.logs_drain` request: the Rust log lines after [afterSeq], at most [max] (Rust caps it at 500). */
 @Serializable
 data class LogsDrainRequest(
