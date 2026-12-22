@@ -248,7 +248,7 @@ pub fn open_links(body: &str, max: usize) -> Vec<OpenLink> {
             let label = if several {
                 host_label(&url)
             } else {
-                "Open link".to_owned()
+                crate::lang::pick("Open link", "Bağlantıyı Aç").to_owned()
             };
             OpenLink { label, url }
         })
@@ -634,5 +634,22 @@ mod tests {
         assert_eq!(serde_json::from_str::<SpamRules>(&json).expect("de"), r);
         let empty: SpamRules = serde_json::from_str("{}").expect("de");
         assert!(empty.enabled && empty.rules.is_empty() && empty.allow.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn open_link_label() {
+        with(Lang::Tr, || {
+            let label = |body| open_links(body, 5)[0].label.clone();
+            assert_eq!(label("bak https://a.com/x"), "Bağlantıyı Aç");
+            assert_eq!(label("https://a.com/x https://b.com/y"), "a.com");
+            // Kotlin's `SpamActions.problemOf` reads this sentence: it stays English.
+            assert_eq!(RuleError::Duplicate.to_string(), "the rule already exists");
+        });
     }
 }

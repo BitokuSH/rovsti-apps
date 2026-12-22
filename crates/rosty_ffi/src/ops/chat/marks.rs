@@ -119,7 +119,7 @@ fn marks_edit(req: MarksReq) -> Result<MarksAns, FfiError> {
                 }
                 Err(PinError::TooMany) => {
                     refused = Some("too_many_pins");
-                    notice = Some(thread_marks::TOO_MANY_PINS);
+                    notice = Some(thread_marks::too_many_pins());
                 }
             }
         }

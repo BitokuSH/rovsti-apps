@@ -1,7 +1,9 @@
 //! Export of a chat as plain text, for the share sheet or a saved file.
 
-use crate::call_log::{MONTHS_SHORT, civil_from_days, day_key};
+use crate::call_log::{civil_from_days, day_key};
+use crate::lang::{month_short, pick};
 use crate::number_format::file_slug_opt;
+use crate::say;
 
 const SECS_PER_DAY: i64 = 86_400;
 
@@ -15,7 +17,7 @@ pub struct ExportLine<'a> {
 
 fn date_label(day: i64) -> String {
     let (year, month, d) = civil_from_days(day);
-    format!("{d} {} {year}", MONTHS_SHORT[(month as usize - 1) % 12])
+    format!("{d} {} {year}", month_short(month))
 }
 
 fn iso_date(day: i64) -> String {
@@ -25,7 +27,7 @@ fn iso_date(day: i64) -> String {
 
 /// The chat as text: a header, a blank line, then [`block_text`].
 pub fn export_text(title: &str, lines: &[ExportLine<'_>], tz_offset_s: i32) -> String {
-    let mut out = format!("Chat with {title}\n");
+    let mut out = say!("Chat with {title}\n", "Sohbet: {title}\n");
     let block = block_text(lines, tz_offset_s);
     if !block.is_empty() {
         out.push('\n');
@@ -83,9 +85,12 @@ pub fn export_file_name(title: &str, now_ms: i64, tz_offset_s: i32) -> String {
 /// when older messages were not loaded, so the file holds only part of the chat.
 pub fn export_notice(ok: bool, partial: bool) -> &'static str {
     match (ok, partial) {
-        (false, _) => "Couldn't export",
-        (true, true) => "Exported the loaded messages",
-        (true, false) => "Chat exported",
+        (false, _) => pick("Couldn't export", "Dışa aktarılamadı"),
+        (true, true) => pick(
+            "Exported the loaded messages",
+            "Yüklenen mesajlar dışa aktarıldı",
+        ),
+        (true, false) => pick("Chat exported", "Sohbet dışa aktarıldı"),
     }
 }
 
@@ -162,5 +167,37 @@ mod tests {
         assert_eq!(export_notice(true, false), "Chat exported");
         assert_eq!(export_notice(true, true), "Exported the loaded messages");
         assert_eq!(export_notice(false, true), "Couldn't export");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn export_reads_turkish() {
+        with(Lang::Tr, || {
+            let lines = [ExportLine {
+                at_ms: 1_794_492_300_000,
+                author: "Ada",
+                text: "selam",
+            }];
+            assert_eq!(
+                export_text("Ada", &lines, 0),
+                "Sohbet: Ada\n\n-- 12 Kas 2026 --\n[14:05] Ada: selam\n"
+            );
+            assert_eq!(export_notice(true, false), "Sohbet dışa aktarıldı");
+            assert_eq!(
+                export_notice(true, true),
+                "Yüklenen mesajlar dışa aktarıldı"
+            );
+            assert_eq!(export_notice(false, true), "Dışa aktarılamadı");
+            // A file name is the same in every language.
+            assert_eq!(
+                export_file_name("Ada", 1_794_492_300_000, 0),
+                "chat-Ada-2026-11-12.txt"
+            );
+        });
     }
 }

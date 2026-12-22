@@ -2,10 +2,10 @@
 
 use std::ops::Range;
 
-use crate::call_log::{MONTHS_SHORT, civil_from_days, days_from_civil};
+use crate::call_log::{civil_from_days, days_from_civil, weekday_index};
+use crate::lang::{self, Lang, month_short, weekday_short};
 
 const DAY_MS: i64 = 86_400_000;
-const WEEKDAYS_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FoundDate {
@@ -14,7 +14,8 @@ pub struct FoundDate {
     /// UTC milliseconds of the start (local midnight when `all_day`).
     pub start_ms: i64,
     pub all_day: bool,
-    /// `Thu 12 Nov, 15:00` or `Thu 12 Nov 2026` (year when not the current one).
+    /// `Thu 12 Nov, 15:00` or `Thu 12 Nov 2026` (year when not the current one); in Turkish
+    /// `12 Kas Per, 15:00` and `12 Kas 2026 Per`.
     pub label: String,
 }
 
@@ -196,11 +197,15 @@ fn time_after(body: &str, from: usize) -> Option<(i64, usize)> {
 
 fn label(day: i64, secs: Option<i64>, today: i64) -> String {
     let (y, m, d) = civil_from_days(day);
-    let weekday = WEEKDAYS_SHORT[(day + 4).rem_euclid(7) as usize];
-    let mut s = format!("{weekday} {d} {}", MONTHS_SHORT[(m as usize - 1) % 12]);
+    let weekday = weekday_short(weekday_index(day) as u32);
+    let mut date = format!("{d} {}", month_short(m));
     if y != civil_from_days(today).0 {
-        s.push_str(&format!(" {y}"));
+        date.push_str(&format!(" {y}"));
     }
+    let mut s = match lang::current() {
+        Lang::En => format!("{weekday} {date}"),
+        Lang::Tr => format!("{date} {weekday}"),
+    };
     if let Some(secs) = secs {
         s.push_str(&format!(", {:02}:{:02}", secs / 3600, secs % 3600 / 60));
     }
@@ -357,5 +362,41 @@ mod title_tests {
         let body = "see you 12.11.2099 ok";
         let d = detect(body, 0, 0, 1);
         assert_eq!(matched_text(body, &d[0]), "12.11.2099");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    /// 2026-11-07 10:00 UTC (a Saturday).
+    const NOW: i64 = 1_794_045_600_000;
+
+    #[test]
+    fn labels_change_but_detection_does_not() {
+        let body = "Tomorrow at 15:00, YARIN saat 18:30, bugün, tonight, 12.11.2026, 2027-01-05";
+        let en = detect(body, NOW, 0, 9);
+        let tr = with(Lang::Tr, || detect(body, NOW, 0, 9));
+        assert_eq!(en.len(), 6);
+        let places = |found: &[FoundDate]| -> Vec<_> {
+            found
+                .iter()
+                .map(|f| (f.span.clone(), f.start_ms, f.all_day))
+                .collect()
+        };
+        assert_eq!(places(&en), places(&tr));
+        let labels: Vec<_> = tr.iter().map(|f| f.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "8 Kas Paz, 15:00",
+                "8 Kas Paz, 18:30",
+                "7 Kas Cmt",
+                "7 Kas Cmt, 20:00",
+                "12 Kas Per",
+                "5 Oca 2027 Sal"
+            ]
+        );
     }
 }

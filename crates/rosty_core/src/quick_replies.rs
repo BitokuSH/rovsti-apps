@@ -1,5 +1,6 @@
 //! Quick reply templates: the editable list behind the reply chips.
 
+use crate::lang::pick;
 use crate::search::fold;
 
 pub const MAX_REPLIES: usize = 20;
@@ -19,15 +20,24 @@ pub enum ReplyError {
     Full,
 }
 
-/// The replies a fresh install starts with.
+/// The replies a fresh install starts with, in the current language. A saved list keeps the words it was saved with.
 pub fn defaults() -> Vec<String> {
-    [
-        "On my way.",
-        "Can I call you later?",
-        "I'm driving, I'll reply soon.",
-        "Thanks!",
-        "Running 10 minutes late.",
-    ]
+    pick(
+        [
+            "On my way.",
+            "Can I call you later?",
+            "I'm driving, I'll reply soon.",
+            "Thanks!",
+            "Running 10 minutes late.",
+        ],
+        [
+            "Yoldayım.",
+            "Daha sonra arayabilir miyim?",
+            "Araç kullanıyorum, birazdan yazarım.",
+            "Teşekkürler!",
+            "10 dakika gecikeceğim.",
+        ],
+    )
     .iter()
     .map(|s| (*s).to_string())
     .collect()
@@ -161,5 +171,23 @@ mod tests {
         assert_eq!(l.chars().count(), 29);
         assert!(l.ends_with('…'));
         assert_eq!(chip_label("a\nb"), "a b");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn defaults_follow_the_language() {
+        with(Lang::Tr, || {
+            let list = defaults();
+            assert_eq!(list.len(), 5);
+            assert_eq!(list[0], "Yoldayım.");
+            assert_eq!(list[3], "Teşekkürler!");
+            assert!(list.iter().all(|r| r.chars().count() <= MAX_REPLY_CHARS));
+        });
+        assert_eq!(defaults()[0], "On my way.");
     }
 }

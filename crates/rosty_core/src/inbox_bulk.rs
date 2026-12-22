@@ -1,13 +1,19 @@
 //! Bulk actions for multi-selected inbox rows: which actions apply, pin caps and
 //! the notices shown afterwards.
 
+use crate::lang::{self, Lang, pick};
 use crate::thread_marks;
 
 /// Most WhatsApp chats that can be pinned.
 pub const WA_PIN_LIMIT: usize = 3;
 
 /// Pill text when the WhatsApp pin cap is hit.
-const WA_TOO_MANY_PINS: &str = "You can pin up to 3 WhatsApp chats";
+fn wa_too_many_pins() -> &'static str {
+    pick(
+        "You can pin up to 3 WhatsApp chats",
+        "En fazla 3 WhatsApp sohbeti sabitleyebilirsiniz",
+    )
+}
 
 /// What the inbox knows about one selected row.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -57,15 +63,15 @@ impl BulkAction {
     /// Button label.
     pub fn label(self) -> &'static str {
         match self {
-            Self::MarkRead => "Mark read",
-            Self::MarkUnread => "Mark unread",
-            Self::Mute => "Mute",
-            Self::Unmute => "Unmute",
-            Self::Pin => "Pin",
-            Self::Unpin => "Unpin",
-            Self::Archive => "Archive",
-            Self::Unarchive => "Unarchive",
-            Self::Delete => "Delete",
+            Self::MarkRead => pick("Mark read", "Okundu İşaretle"),
+            Self::MarkUnread => pick("Mark unread", "Okunmadı İşaretle"),
+            Self::Mute => pick("Mute", "Sessize Al"),
+            Self::Unmute => pick("Unmute", "Sesi Aç"),
+            Self::Pin => pick("Pin", "Sabitle"),
+            Self::Unpin => pick("Unpin", "Sabitlemeyi Kaldır"),
+            Self::Archive => pick("Archive", "Arşivle"),
+            Self::Unarchive => pick("Unarchive", "Arşivden Çıkar"),
+            Self::Delete => pick("Delete", "Sil"),
         }
     }
 
@@ -118,52 +124,67 @@ pub fn pin_room(
     let new_wa = selected.iter().filter(|r| r.whatsapp && !r.pinned).count();
     let new_sms = selected.iter().filter(|r| r.sms && !r.pinned).count();
     if already_pinned_wa + new_wa > WA_PIN_LIMIT {
-        return Err(WA_TOO_MANY_PINS);
+        return Err(wa_too_many_pins());
     }
     if already_pinned_sms + new_sms > thread_marks::MAX_LOCAL_PINS {
-        return Err(thread_marks::TOO_MANY_PINS);
+        return Err(thread_marks::too_many_pins());
     }
     Ok(())
 }
 
+/// "1 chat" / "3 chats" (English only: Turkish keeps the noun singular).
 fn chats(n: usize) -> String {
     format!("{n} {}", if n == 1 { "chat" } else { "chats" })
 }
 
+/// "1 conversation" / "3 conversations" (English only).
 fn conversations(n: usize) -> String {
-    format!(
-        "{n} {}",
-        if n == 1 {
-            "conversation"
-        } else {
-            "conversations"
-        }
-    )
+    let noun = if n == 1 {
+        "conversation"
+    } else {
+        "conversations"
+    };
+    format!("{n} {noun}")
 }
 
 /// Pill text after `action` succeeded on `n` rows.
 pub fn done_notice(action: BulkAction, n: usize) -> String {
-    match action {
-        BulkAction::MarkRead => format!("Marked {} as read", chats(n)),
-        BulkAction::MarkUnread => format!("Marked {} as unread", chats(n)),
-        BulkAction::Mute => format!("Muted {}", chats(n)),
-        BulkAction::Unmute => format!("Unmuted {}", chats(n)),
-        BulkAction::Pin => format!("Pinned {}", chats(n)),
-        BulkAction::Unpin => format!("Unpinned {}", chats(n)),
-        BulkAction::Archive => format!("Archived {}", chats(n)),
-        BulkAction::Unarchive => format!("Unarchived {}", chats(n)),
-        BulkAction::Delete => format!("Deleted {}", conversations(n)),
+    match (action, lang::current()) {
+        (BulkAction::MarkRead, Lang::En) => format!("Marked {} as read", chats(n)),
+        (BulkAction::MarkRead, Lang::Tr) => format!("{n} sohbet okundu işaretlendi"),
+        (BulkAction::MarkUnread, Lang::En) => format!("Marked {} as unread", chats(n)),
+        (BulkAction::MarkUnread, Lang::Tr) => format!("{n} sohbet okunmadı işaretlendi"),
+        (BulkAction::Mute, Lang::En) => format!("Muted {}", chats(n)),
+        (BulkAction::Mute, Lang::Tr) => format!("{n} sohbet sessize alındı"),
+        (BulkAction::Unmute, Lang::En) => format!("Unmuted {}", chats(n)),
+        (BulkAction::Unmute, Lang::Tr) => format!("{n} sohbetin sesi açıldı"),
+        (BulkAction::Pin, Lang::En) => format!("Pinned {}", chats(n)),
+        (BulkAction::Pin, Lang::Tr) => format!("{n} sohbet sabitlendi"),
+        (BulkAction::Unpin, Lang::En) => format!("Unpinned {}", chats(n)),
+        (BulkAction::Unpin, Lang::Tr) => format!("{n} sohbetin sabitlemesi kaldırıldı"),
+        (BulkAction::Archive, Lang::En) => format!("Archived {}", chats(n)),
+        (BulkAction::Archive, Lang::Tr) => format!("{n} sohbet arşivlendi"),
+        (BulkAction::Unarchive, Lang::En) => format!("Unarchived {}", chats(n)),
+        (BulkAction::Unarchive, Lang::Tr) => format!("{n} sohbet arşivden çıkarıldı"),
+        (BulkAction::Delete, Lang::En) => format!("Deleted {}", conversations(n)),
+        (BulkAction::Delete, Lang::Tr) => format!("{n} sohbet silindi"),
     }
 }
 
 /// Confirmation text before deleting `n` conversations.
 pub fn delete_prompt(n: usize) -> String {
-    format!("Delete {}? This can't be undone.", conversations(n))
+    match lang::current() {
+        Lang::En => format!("Delete {}? This can't be undone.", conversations(n)),
+        Lang::Tr => format!("{n} sohbet silinsin mi? Bu geri alınamaz."),
+    }
 }
 
 /// Pill text when only some rows succeeded.
 pub fn partial_notice(done: usize, failed: usize) -> String {
-    format!("{} done; {failed} failed", chats(done))
+    match lang::current() {
+        Lang::En => format!("{} done; {failed} failed", chats(done)),
+        Lang::Tr => format!("{done} sohbet tamamlandı; {failed} başarısız"),
+    }
 }
 
 #[cfg(test)]
@@ -317,5 +338,71 @@ mod tests {
         );
         assert_eq!(partial_notice(3, 1), "3 chats done; 1 failed");
         assert_eq!(partial_notice(1, 2), "1 chat done; 2 failed");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn labels_and_notices() {
+        with(Lang::Tr, || {
+            let cases = [
+                (
+                    BulkAction::MarkRead,
+                    "Okundu İşaretle",
+                    "3 sohbet okundu işaretlendi",
+                ),
+                (
+                    BulkAction::MarkUnread,
+                    "Okunmadı İşaretle",
+                    "3 sohbet okunmadı işaretlendi",
+                ),
+                (BulkAction::Mute, "Sessize Al", "3 sohbet sessize alındı"),
+                (BulkAction::Unmute, "Sesi Aç", "3 sohbetin sesi açıldı"),
+                (BulkAction::Pin, "Sabitle", "3 sohbet sabitlendi"),
+                (
+                    BulkAction::Unpin,
+                    "Sabitlemeyi Kaldır",
+                    "3 sohbetin sabitlemesi kaldırıldı",
+                ),
+                (BulkAction::Archive, "Arşivle", "3 sohbet arşivlendi"),
+                (
+                    BulkAction::Unarchive,
+                    "Arşivden Çıkar",
+                    "3 sohbet arşivden çıkarıldı",
+                ),
+                (BulkAction::Delete, "Sil", "3 sohbet silindi"),
+            ];
+            for (action, label, done) in cases {
+                assert_eq!(action.label(), label);
+                assert_eq!(done_notice(action, 3), done);
+            }
+            assert_eq!(delete_prompt(1), "1 sohbet silinsin mi? Bu geri alınamaz.");
+            assert_eq!(partial_notice(3, 1), "3 sohbet tamamlandı; 1 başarısız");
+            let wa = BulkFacts {
+                whatsapp: true,
+                ..Default::default()
+            };
+            let sms = BulkFacts {
+                sms: true,
+                ..Default::default()
+            };
+            assert_eq!(
+                pin_room(3, 0, &[wa]),
+                Err("En fazla 3 WhatsApp sohbeti sabitleyebilirsiniz")
+            );
+            assert_eq!(
+                pin_room(0, 5, &[sms]),
+                Err("En fazla 5 SMS sohbeti sabitleyebilirsiniz")
+            );
+            // The wire name of an action is not a label.
+            assert_eq!(
+                serde_json::to_string(&BulkAction::MarkRead).expect("ok"),
+                "\"mark_read\""
+            );
+        });
     }
 }

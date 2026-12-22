@@ -1,5 +1,8 @@
 //! Deletes that wait out a short Undo window before the real delete runs.
 
+use crate::lang::pick;
+use crate::say;
+
 /// How long a delete can be undone, in milliseconds.
 pub const UNDO_MS: i64 = 5_000;
 
@@ -66,9 +69,9 @@ impl<K: PartialEq + Clone> PendingDeletes<K> {
 /// The pill text after a delete.
 pub fn notice(count: usize) -> String {
     if count == 1 {
-        "Message deleted".to_owned()
+        pick("Message deleted", "Mesaj silindi").to_owned()
     } else {
-        format!("{count} messages deleted")
+        say!("{count} messages deleted", "{count} mesaj silindi")
     }
 }
 
@@ -123,5 +126,19 @@ mod tests {
         assert!(p.drain().is_empty());
         assert_eq!(notice(1), "Message deleted");
         assert_eq!(notice(3), "3 messages deleted");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn notices() {
+        with(Lang::Tr, || {
+            assert_eq!(notice(1), "Mesaj silindi");
+            assert_eq!(notice(3), "3 mesaj silindi");
+        });
     }
 }

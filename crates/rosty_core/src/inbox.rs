@@ -271,7 +271,9 @@ fn finish(mut entry: Entry) -> InboxRow {
             PersonKey::Group(ThreadId::WhatsApp(jid)) if jid.ends_with("@g.us") => {
                 jid_user(jid).to_owned()
             }
-            PersonKey::Group(ThreadId::WhatsApp(_)) => "WhatsApp user".to_owned(),
+            PersonKey::Group(ThreadId::WhatsApp(_)) => {
+                crate::lang::pick("WhatsApp user", "WhatsApp kullanıcısı").to_owned()
+            }
             PersonKey::Group(ThreadId::Sms(id)) => format!("#{id}"),
         });
     InboxRow {
@@ -476,5 +478,13 @@ mod tests {
     #[test]
     fn jid_user_strips_device_suffix() {
         assert_eq!(jid_user("905321234567:12@s.whatsapp.net"), "905321234567");
+    }
+    #[test]
+    fn an_unnamed_whatsapp_person_in_turkish() {
+        use crate::lang::{Lang, with};
+        let rows = with(Lang::Tr, || {
+            merge(&[], &[wa("905321234567@lid", 1, 0, false)], &index(vec![]))
+        });
+        assert_eq!(rows[0].title, "WhatsApp kullanıcısı");
     }
 }

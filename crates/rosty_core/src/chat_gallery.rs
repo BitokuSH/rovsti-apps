@@ -3,22 +3,8 @@
 use std::ops::Range;
 
 use crate::call_log::civil_from_days;
+use crate::lang::{month_name, one_decimal, pick};
 use crate::spam;
-
-const MONTHS_LONG: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GalleryKind {
@@ -51,9 +37,9 @@ pub enum GalleryTab {
 impl GalleryTab {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Media => "Media",
-            Self::Links => "Links",
-            Self::Docs => "Docs",
+            Self::Media => pick("Media", "Medya"),
+            Self::Links => pick("Links", "Bağlantılar"),
+            Self::Docs => pick("Docs", "Belgeler"),
         }
     }
 }
@@ -121,8 +107,8 @@ pub fn build(items: &[GalleryInput<'_>]) -> Gallery {
 fn doc_name(kind: GalleryKind, file_name: Option<&str>) -> String {
     match file_name.map(str::trim).filter(|n| !n.is_empty()) {
         Some(name) => name.to_owned(),
-        None if kind == GalleryKind::Audio => "Audio".to_owned(),
-        None => "Document".to_owned(),
+        None if kind == GalleryKind::Audio => pick("Audio", "Ses").to_owned(),
+        None => pick("Document", "Belge").to_owned(),
     }
 }
 
@@ -132,9 +118,9 @@ fn doc_detail(kind: GalleryKind, file_name: Option<&str>, size: Option<u64>) -> 
         .map(|(_, e)| e)
         .filter(|e| !e.is_empty() && e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()));
     let label = match (kind, ext) {
-        (GalleryKind::Audio, _) => "Audio".to_owned(),
+        (GalleryKind::Audio, _) => pick("Audio", "Ses").to_owned(),
         (_, Some(e)) => e.to_ascii_uppercase(),
-        _ => "File".to_owned(),
+        _ => pick("File", "Dosya").to_owned(),
     };
     match size {
         Some(bytes) => format!("{label} · {}", size_label(bytes)),
@@ -155,7 +141,7 @@ fn local_day(ms: i64, tz_offset_s: i32) -> i64 {
 /// `November 2026`.
 pub fn month_label(ms: i64, tz_offset_s: i32) -> String {
     let (y, m, _) = civil_from_days(local_day(ms, tz_offset_s));
-    format!("{} {y}", MONTHS_LONG[(m as usize - 1) % 12])
+    format!("{} {y}", month_name(m))
 }
 
 /// Consecutive runs of items that fall in the same month.
@@ -180,7 +166,7 @@ pub fn size_label(bytes: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
     if bytes >= MB {
-        format!("{:.1} MB", bytes as f64 / MB as f64)
+        format!("{} MB", one_decimal(bytes as f64 / MB as f64))
     } else if bytes >= KB {
         format!("{} KB", bytes / KB)
     } else {
@@ -203,12 +189,21 @@ pub fn short_url(url: &str, max: usize) -> String {
 
 pub fn empty_text(tab: GalleryTab, partial: bool) -> &'static str {
     match (tab, partial) {
-        (GalleryTab::Media, false) => "No photos or videos",
-        (GalleryTab::Media, true) => "No photos or videos in the loaded part of this chat",
-        (GalleryTab::Links, false) => "No links",
-        (GalleryTab::Links, true) => "No links in the loaded part of this chat",
-        (GalleryTab::Docs, false) => "No documents",
-        (GalleryTab::Docs, true) => "No documents in the loaded part of this chat",
+        (GalleryTab::Media, false) => pick("No photos or videos", "Fotoğraf veya video yok"),
+        (GalleryTab::Media, true) => pick(
+            "No photos or videos in the loaded part of this chat",
+            "Sohbetin yüklenen kısmında fotoğraf veya video yok",
+        ),
+        (GalleryTab::Links, false) => pick("No links", "Bağlantı yok"),
+        (GalleryTab::Links, true) => pick(
+            "No links in the loaded part of this chat",
+            "Sohbetin yüklenen kısmında bağlantı yok",
+        ),
+        (GalleryTab::Docs, false) => pick("No documents", "Belge yok"),
+        (GalleryTab::Docs, true) => pick(
+            "No documents in the loaded part of this chat",
+            "Sohbetin yüklenen kısmında belge yok",
+        ),
     }
 }
 
@@ -352,5 +347,34 @@ mod tests {
         );
         assert_eq!(empty_text(GalleryTab::Media, false), "No photos or videos");
         assert_eq!(GalleryTab::default().label(), "Media");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn labels() {
+        with(Lang::Tr, || {
+            // 2026-11-15 12:00 UTC.
+            assert_eq!(month_label(1_794_744_000_000, 0), "Kasım 2026");
+            assert_eq!(size_label(1_258_291), "1,2 MB");
+            assert_eq!(size_label(34 * 1024), "34 KB");
+            assert_eq!(doc_name(GalleryKind::Audio, None), "Ses");
+            assert_eq!(doc_name(GalleryKind::Doc, None), "Belge");
+            assert_eq!(
+                doc_detail(GalleryKind::Audio, None, Some(348_160)),
+                "Ses · 340 KB"
+            );
+            assert_eq!(doc_detail(GalleryKind::Other, None, None), "Dosya");
+            assert_eq!(GalleryTab::Links.label(), "Bağlantılar");
+            assert_eq!(empty_text(GalleryTab::Docs, false), "Belge yok");
+            assert_eq!(
+                empty_text(GalleryTab::Media, true),
+                "Sohbetin yüklenen kısmında fotoğraf veya video yok"
+            );
+        });
     }
 }

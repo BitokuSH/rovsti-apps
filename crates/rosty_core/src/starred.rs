@@ -1,5 +1,6 @@
 //! Rows for the starred-messages list.
 
+use crate::lang::pick;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -142,9 +143,12 @@ impl LocalStars {
 /// Empty-state text; `partial` when only part of the chat is loaded.
 pub fn empty_text(partial: bool) -> &'static str {
     if partial {
-        "No starred messages in the loaded part of this chat"
+        pick(
+            "No starred messages in the loaded part of this chat",
+            "Sohbetin yüklenen kısmında yıldızlı mesaj yok",
+        )
     } else {
-        "No starred messages"
+        pick("No starred messages", "Yıldızlı mesaj yok")
     }
 }
 
@@ -268,5 +272,22 @@ b",
         assert!(json.starts_with("{\"sms:1\":{"));
         let back: LocalStars = serde_json::from_str(&json).expect("parse");
         assert_eq!(back, s);
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn empty_texts() {
+        with(Lang::Tr, || {
+            assert_eq!(empty_text(false), "Yıldızlı mesaj yok");
+            assert_eq!(
+                empty_text(true),
+                "Sohbetin yüklenen kısmında yıldızlı mesaj yok"
+            );
+        });
     }
 }

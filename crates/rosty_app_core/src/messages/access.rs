@@ -2,6 +2,7 @@
 //! refresh when the user comes back from system settings.
 
 use crate::permission::Access as Perm;
+use rosty_core::lang::pick;
 
 /// How to ask for a permission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -22,17 +23,33 @@ pub fn ask_for(state: Perm) -> Option<Ask> {
     }
 }
 
-/// Banner text when Android has notifications off.
+/// English banner text when Android has notifications off; show [`notify_off`].
 pub const NOTIFY_OFF: &str = "Android has notifications off for Rosty Messages. Tap to allow them.";
 
-/// Banner text when contacts access is off.
+/// Banner text when Android has notifications off.
+pub fn notify_off() -> &'static str {
+    pick(
+        NOTIFY_OFF,
+        "Rosty Mesajlar bildirimleri Android'de kapalı. İzin vermek için dokunun.",
+    )
+}
+
+/// English banner text when contacts access is off; show [`contacts_off`].
 pub const CONTACTS_OFF: &str =
     "Contacts access is off: names and search by name need it. Tap to allow.";
+
+/// Banner text when contacts access is off.
+pub fn contacts_off() -> &'static str {
+    pick(
+        CONTACTS_OFF,
+        "Kişilere erişim kapalı: adlar ve adla arama için gerekli. İzin vermek için dokunun.",
+    )
+}
 
 /// The notifications banner: only when the app's own switch is on and Android
 /// says the permission is missing (`None` = unknown, e.g. on desktop).
 pub fn notify_banner(app_switch_on: bool, state: Option<Perm>) -> Option<&'static str> {
-    (app_switch_on && state.is_some_and(|s| s != Perm::Granted)).then_some(NOTIFY_OFF)
+    (app_switch_on && state.is_some_and(|s| s != Perm::Granted)).then(notify_off)
 }
 
 /// The state of the thread list.
@@ -107,5 +124,23 @@ mod tests {
         );
         assert!(!resume_pulls(Access::Loading, false).threads);
         assert!(!resume_pulls(Access::Unavailable, false).threads);
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use rosty_core::lang::{Lang, with};
+
+    #[test]
+    fn banners() {
+        with(Lang::Tr, || {
+            assert_eq!(
+                notify_banner(true, Some(Perm::Denied)),
+                Some("Rosty Mesajlar bildirimleri Android'de kapalı. İzin vermek için dokunun.")
+            );
+            assert!(contacts_off().starts_with("Kişilere erişim kapalı"));
+        });
+        assert_eq!((notify_off(), contacts_off()), (NOTIFY_OFF, CONTACTS_OFF));
     }
 }

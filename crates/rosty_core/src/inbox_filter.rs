@@ -1,6 +1,8 @@
 //! Inbox filter chips (All / Unread / WhatsApp / SMS / Groups): matching, counts,
 //! which chips to show, and their labels.
 
+use crate::lang::pick;
+
 /// One filter chip of the inbox.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
@@ -34,11 +36,11 @@ impl InboxFilter {
     /// Chip text without a count.
     pub fn label(self) -> &'static str {
         match self {
-            InboxFilter::All => "All",
-            InboxFilter::Unread => "Unread",
+            InboxFilter::All => pick("All", "Tümü"),
+            InboxFilter::Unread => pick("Unread", "Okunmamış"),
             InboxFilter::WhatsApp => "WhatsApp",
             InboxFilter::Sms => "SMS",
-            InboxFilter::Groups => "Groups",
+            InboxFilter::Groups => pick("Groups", "Gruplar"),
         }
     }
 }
@@ -127,11 +129,11 @@ pub fn chip_parts(filter: InboxFilter, count: usize) -> (&'static str, Option<St
 /// Text shown when `filter` matches no rows.
 pub fn empty_text(filter: InboxFilter) -> &'static str {
     match filter {
-        InboxFilter::All => "No conversations",
-        InboxFilter::Unread => "No unread chats",
-        InboxFilter::WhatsApp => "No WhatsApp chats",
-        InboxFilter::Sms => "No SMS conversations",
-        InboxFilter::Groups => "No group chats",
+        InboxFilter::All => pick("No conversations", "Sohbet yok"),
+        InboxFilter::Unread => pick("No unread chats", "Okunmamış sohbet yok"),
+        InboxFilter::WhatsApp => pick("No WhatsApp chats", "WhatsApp sohbeti yok"),
+        InboxFilter::Sms => pick("No SMS conversations", "SMS sohbeti yok"),
+        InboxFilter::Groups => pick("No group chats", "Grup sohbeti yok"),
     }
 }
 
@@ -272,5 +274,36 @@ mod tests {
             chip_parts(InboxFilter::WhatsApp, 1000),
             ("WhatsApp", Some("999+".to_string()))
         );
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn chips_and_empty_texts() {
+        with(Lang::Tr, || {
+            assert_eq!(
+                ALL.map(InboxFilter::label),
+                ["Tümü", "Okunmamış", "WhatsApp", "SMS", "Gruplar"]
+            );
+            assert_eq!(chip_label(InboxFilter::Unread, 3), "Okunmamış 3");
+            assert_eq!(
+                ALL.map(empty_text),
+                [
+                    "Sohbet yok",
+                    "Okunmamış sohbet yok",
+                    "WhatsApp sohbeti yok",
+                    "SMS sohbeti yok",
+                    "Grup sohbeti yok"
+                ]
+            );
+            assert_eq!(
+                serde_json::to_string(&InboxFilter::Unread).expect("ok"),
+                "\"unread\""
+            );
+        });
     }
 }

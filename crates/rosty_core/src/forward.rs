@@ -1,6 +1,9 @@
 //! What a forwarded message becomes on the target channel, and the words the
 //! UI shows about it.
 
+use crate::lang::pick;
+use crate::say;
+
 /// Longest text an SMS forward may carry; longer text is refused.
 pub const MAX_SMS_FORWARD_CHARS: usize = 5000;
 
@@ -54,12 +57,12 @@ pub fn plan(body: &ForwardBody, to: ForwardTo) -> ForwardPlan {
 
 /// "Forwarded to Ada" or "Couldn't forward to Ada".
 pub fn notice(title: &str, ok: bool) -> String {
-    let verb = if ok { "Forwarded" } else { "Couldn't forward" };
     let title = title.trim();
-    if title.is_empty() {
-        verb.to_owned()
-    } else {
-        format!("{verb} to {title}")
+    match (title.is_empty(), ok) {
+        (true, true) => pick("Forwarded", "İletildi").to_owned(),
+        (true, false) => pick("Couldn't forward", "İletilemedi").to_owned(),
+        (false, true) => say!("Forwarded to {title}", "Şuna iletildi: {title}"),
+        (false, false) => say!("Couldn't forward to {title}", "Şuna iletilemedi: {title}"),
     }
 }
 
@@ -153,5 +156,21 @@ mod tests {
             "Ada · WhatsApp"
         );
         assert_eq!(target_label("Ada", ForwardTo::Sms, true), "Ada · SMS");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn notice_puts_the_name_last() {
+        with(Lang::Tr, || {
+            assert_eq!(notice(" Ada ", true), "Şuna iletildi: Ada");
+            assert_eq!(notice("Ada", false), "Şuna iletilemedi: Ada");
+            assert_eq!(notice("", true), "İletildi");
+            assert_eq!(notice("", false), "İletilemedi");
+        });
     }
 }

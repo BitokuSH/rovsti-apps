@@ -1,5 +1,8 @@
 //! State of the "jump to latest" button and the unread divider in a chat.
 
+use crate::lang::pick;
+use crate::say;
+
 const BADGE_CAP: u32 = 99;
 
 /// Tracks whether the user is scrolled away from the newest message and how
@@ -71,9 +74,9 @@ pub fn newly_arrived(before: usize, after: usize) -> u32 {
 
 pub fn divider_label(unread: u32) -> String {
     if unread == 1 {
-        "1 unread message".to_string()
+        pick("1 unread message", "1 okunmamış mesaj").to_string()
     } else {
-        format!("{unread} unread messages")
+        say!("{unread} unread messages", "{unread} okunmamış mesaj")
     }
 }
 
@@ -95,8 +98,8 @@ pub fn next_unread<K: PartialEq>(order: &[(K, bool)], current: Option<&K>) -> Op
 pub fn next_unread_label(others: usize) -> Option<String> {
     match others {
         0 => None,
-        1 => Some("Next unread".to_string()),
-        n => Some(format!("Next unread · {n}")),
+        1 => Some(pick("Next unread", "Sonraki okunmamış").to_string()),
+        n => Some(say!("Next unread · {n}", "Sonraki okunmamış · {n}")),
     }
 }
 
@@ -196,5 +199,25 @@ mod tests {
     fn divider_label_plural() {
         assert_eq!(divider_label(1), "1 unread message");
         assert_eq!(divider_label(5), "5 unread messages");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn labels() {
+        with(Lang::Tr, || {
+            assert_eq!(divider_label(1), "1 okunmamış mesaj");
+            assert_eq!(divider_label(4), "4 okunmamış mesaj");
+            assert_eq!(next_unread_label(0), None);
+            assert_eq!(next_unread_label(1).as_deref(), Some("Sonraki okunmamış"));
+            assert_eq!(
+                next_unread_label(3).as_deref(),
+                Some("Sonraki okunmamış · 3")
+            );
+        });
     }
 }

@@ -189,7 +189,10 @@ mod tests {
         with(Lang::Tr, || {
             assert_eq!(say!("{n} contacts", "{n} kişi"), "3 kişi");
             assert_eq!(say!("Call {}", "Ara: {}", "Ayşe"), "Ara: Ayşe");
-            assert_eq!(std::thread::spawn(current).join().unwrap(), Lang::En);
+            assert_eq!(
+                std::thread::spawn(current).join().expect("no panic"),
+                Lang::En
+            );
             with(Lang::En, || assert_eq!(pick("a", "b"), "a"));
             assert_eq!(pick("a", "b"), "b");
         });
