@@ -738,3 +738,25 @@ mod tests {
         assert_eq!(out, json!({"ok": false}));
     }
 }
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use rosty_core::lang::{Lang, with};
+
+    #[test]
+    fn reminder_answer_reads_turkish() {
+        with(Lang::Tr, || {
+            let answer = handle(
+                "msg_remind",
+                r#"{"tag":"sms:5","title":"Ayşe","body":"selam","now_ms":1700000000000}"#,
+            );
+            let v: Value = serde_json::from_str(&answer).expect("json");
+            assert_eq!(v["toast"], "Hatırlatma 23:13 için kuruldu");
+            assert_eq!(v["arm"]["notif_title"], "Hatırlatma: Ayşe");
+            assert_eq!(v["arm"]["notif_body"], "selam");
+            // Reasons and error keys are read by Kotlin.
+            assert_eq!(handle("mms_notification", "{}"), failure("empty_pdu"));
+        });
+    }
+}

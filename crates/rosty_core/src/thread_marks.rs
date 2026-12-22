@@ -5,11 +5,18 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::pick;
+
 /// How many SMS conversations can be pinned locally.
 pub const MAX_LOCAL_PINS: usize = 5;
 
-/// Pill text when the pin cap is hit.
+/// English pill text when the pin cap is hit; show [`too_many_pins`].
 pub const TOO_MANY_PINS: &str = "You can pin up to 5 SMS conversations";
+
+/// Pill text when the pin cap is hit.
+pub fn too_many_pins() -> &'static str {
+    pick(TOO_MANY_PINS, "En fazla 5 SMS sohbeti sabitleyebilirsiniz")
+}
 
 /// Why a pin was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,17 +122,25 @@ impl SmsMarks {
 
 /// Pill text after pinning or unpinning.
 pub fn pin_notice(pinned: bool) -> &'static str {
-    if pinned { "Pinned" } else { "Unpinned" }
+    if pinned {
+        pick("Pinned", "Sabitlendi")
+    } else {
+        pick("Unpinned", "Sabitleme kaldırıldı")
+    }
 }
 
 /// Pill text after archiving or unarchiving.
 pub fn archive_notice(archived: bool) -> &'static str {
-    if archived { "Archived" } else { "Unarchived" }
+    if archived {
+        pick("Archived", "Arşivlendi")
+    } else {
+        pick("Unarchived", "Arşivden çıkarıldı")
+    }
 }
 
 /// Pill text after marking unread.
 pub fn unread_notice() -> &'static str {
-    "Marked as unread"
+    pick("Marked as unread", "Okunmadı olarak işaretlendi")
 }
 
 #[cfg(test)]
@@ -242,5 +257,26 @@ mod tests {
         assert_eq!(archive_notice(false), "Unarchived");
         assert_eq!(unread_notice(), "Marked as unread");
         assert_eq!(TOO_MANY_PINS, "You can pin up to 5 SMS conversations");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn notices() {
+        with(Lang::Tr, || {
+            assert_eq!(pin_notice(true), "Sabitlendi");
+            assert_eq!(pin_notice(false), "Sabitleme kaldırıldı");
+            assert_eq!(archive_notice(true), "Arşivlendi");
+            assert_eq!(archive_notice(false), "Arşivden çıkarıldı");
+            assert_eq!(unread_notice(), "Okunmadı olarak işaretlendi");
+            assert_eq!(
+                too_many_pins(),
+                "En fazla 5 SMS sohbeti sabitleyebilirsiniz"
+            );
+        });
     }
 }

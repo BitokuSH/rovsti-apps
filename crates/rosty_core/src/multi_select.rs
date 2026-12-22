@@ -4,6 +4,8 @@
 use std::collections::BTreeSet;
 
 use crate::chat_export::{ExportLine, block_text};
+use crate::lang::pick;
+use crate::say;
 
 /// Most messages selectable at once.
 pub const MAX_SELECTED: usize = 200;
@@ -82,9 +84,9 @@ impl<K: Ord + Clone> Selection<K> {
 /// The action bar title.
 pub fn title(n: usize) -> String {
     if n == 0 {
-        "Select messages".to_string()
+        pick("Select messages", "Mesaj seçin").to_string()
     } else {
-        format!("{n} selected")
+        say!("{n} selected", "{n} seçildi")
     }
 }
 
@@ -105,31 +107,37 @@ pub fn star_all(starred: &[bool]) -> bool {
 
 fn messages(n: usize) -> String {
     if n == 1 {
-        "1 message".to_string()
+        pick("1 message", "1 mesaj").to_string()
     } else {
-        format!("{n} messages")
+        say!("{n} messages", "{n} mesaj")
     }
 }
 
 pub fn copied_notice(n: usize) -> String {
     if n == 1 {
-        "Message copied".to_string()
+        pick("Message copied", "Mesaj kopyalandı").to_string()
     } else {
-        format!("Copied {}", messages(n))
+        say!("Copied {}", "{} kopyalandı", messages(n))
     }
 }
 
 pub fn starred_notice(n: usize, star: bool) -> String {
-    let verb = if star { "Starred" } else { "Unstarred" };
-    format!("{verb} {}", messages(n))
+    if star {
+        say!("Starred {}", "{} yıldızlandı", messages(n))
+    } else {
+        say!("Unstarred {}", "{}ın yıldızı kaldırıldı", messages(n))
+    }
 }
 
 pub fn deleted_notice(n: usize) -> String {
-    format!("Deleted {} for you", messages(n))
+    say!("Deleted {} for you", "{} sizden silindi", messages(n))
 }
 
 pub fn cap_notice() -> String {
-    format!("You can select up to {MAX_SELECTED} messages")
+    say!(
+        "You can select up to {MAX_SELECTED} messages",
+        "En fazla {MAX_SELECTED} mesaj seçebilirsiniz"
+    )
 }
 
 #[cfg(test)]
@@ -225,5 +233,25 @@ mod tests {
         assert_eq!(deleted_notice(3), "Deleted 3 messages for you");
         assert_eq!(deleted_notice(1), "Deleted 1 message for you");
         assert_eq!(cap_notice(), "You can select up to 200 messages");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn titles_and_notices() {
+        with(Lang::Tr, || {
+            assert_eq!(title(0), "Mesaj seçin");
+            assert_eq!(title(3), "3 seçildi");
+            assert_eq!(copied_notice(1), "Mesaj kopyalandı");
+            assert_eq!(copied_notice(3), "3 mesaj kopyalandı");
+            assert_eq!(starred_notice(1, true), "1 mesaj yıldızlandı");
+            assert_eq!(starred_notice(2, false), "2 mesajın yıldızı kaldırıldı");
+            assert_eq!(deleted_notice(3), "3 mesaj sizden silindi");
+            assert_eq!(cap_notice(), "En fazla 200 mesaj seçebilirsiniz");
+        });
     }
 }

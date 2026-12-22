@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::pick;
+
 pub const MIN_LEAD_MS: i64 = 60_000;
 pub const MAX_LEAD_MS: i64 = 365 * 24 * 3_600_000;
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -152,9 +154,9 @@ pub fn quick_times(now_ms: i64, tz_offset_s: i32) -> [(&'static str, i64); 3] {
 
     let earliest = now_ms + MIN_LEAD_MS;
     let (evening_label, evening) = if at(0, 18) >= earliest {
-        ("This evening", at(0, 18))
+        (pick("This evening", "Bu akşam"), at(0, 18))
     } else {
-        ("Tomorrow evening", at(1, 18))
+        (pick("Tomorrow evening", "Yarın akşam"), at(1, 18))
     };
     let morning = if at(1, 9) >= earliest {
         at(1, 9)
@@ -162,9 +164,9 @@ pub fn quick_times(now_ms: i64, tz_offset_s: i32) -> [(&'static str, i64); 3] {
         at(2, 9)
     };
     [
-        ("In 1 hour", now_ms + HOUR_MS),
+        (pick("In 1 hour", "1 saat sonra"), now_ms + HOUR_MS),
         (evening_label, evening),
-        ("Tomorrow morning", morning),
+        (pick("Tomorrow morning", "Yarın sabah"), morning),
     ]
 }
 
@@ -343,5 +345,27 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn quick_times_read_turkish() {
+        with(Lang::Tr, || {
+            // 2026-11-05 07:00 and 20:30 UTC.
+            let labels = |now| quick_times(now, 0).map(|t| t.0);
+            assert_eq!(
+                labels(1_793_862_000_000),
+                ["1 saat sonra", "Bu akşam", "Yarın sabah"]
+            );
+            assert_eq!(
+                labels(1_793_910_600_000),
+                ["1 saat sonra", "Yarın akşam", "Yarın sabah"]
+            );
+        });
     }
 }

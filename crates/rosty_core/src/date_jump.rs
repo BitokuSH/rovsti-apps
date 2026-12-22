@@ -3,9 +3,9 @@
 //!
 //! Pure: days are local day numbers as [`day_key`] gives them.
 
-use crate::call_log::{
-    MONTHS_SHORT, WEEKDAYS, civil_from_days, day_key, days_from_civil, weekday_index,
-};
+use crate::call_log::{civil_from_days, day_key, days_from_civil, weekday_index};
+use crate::lang::{month_short, pick, weekday_short};
+use crate::say;
 
 /// Most pages of history loaded while looking for a day.
 pub const MAX_DATE_PAGES: usize = 20;
@@ -56,14 +56,14 @@ impl DayPick {
     pub fn label(self, now_ms: i64, tz: i32) -> String {
         let today = day_key(now_ms, tz);
         match today - self.day {
-            ..=0 => "Today".to_owned(),
-            1 => "Yesterday".to_owned(),
+            ..=0 => pick("Today", "Bugün").to_owned(),
+            1 => pick("Yesterday", "Dün").to_owned(),
             _ => {
                 let (y, m, d) = civil_from_days(self.day);
-                let month = MONTHS_SHORT[(m as usize - 1) % 12];
+                let month = month_short(m);
                 if y == civil_from_days(today).0 {
-                    let weekday = &WEEKDAYS[weekday_index(self.day)][..3];
-                    format!("{weekday} {d} {month}")
+                    let weekday = weekday_short(weekday_index(self.day) as u32);
+                    say!("{weekday} {d} {month}", "{d} {month} {weekday}")
                 } else {
                     format!("{d} {month} {y}")
                 }
@@ -121,11 +121,15 @@ pub fn date_step(at_ms: &[i64], has_older: bool, pages_loaded: usize, start_ms: 
 /// The pill text for a step, when it needs one.
 pub fn date_notice(step: DateStep, label: &str) -> Option<String> {
     match step {
-        DateStep::FurtherBack => Some(format!(
-            "Messages from {label} are further back. Scroll up to load them."
+        DateStep::FurtherBack => Some(say!(
+            "Messages from {label} are further back. Scroll up to load them.",
+            "Bu günün mesajları daha geride: {label}. Yüklemek için yukarı kaydırın."
         )),
-        DateStep::Newest => Some(format!("No messages from {label} or later")),
-        DateStep::Empty => Some("No messages yet".to_owned()),
+        DateStep::Newest => Some(say!(
+            "No messages from {label} or later",
+            "{label} ve sonrasında mesaj yok"
+        )),
+        DateStep::Empty => Some(pick("No messages yet", "Henüz mesaj yok").to_owned()),
         DateStep::Reveal(_) | DateStep::LoadOlder => None,
     }
 }
@@ -135,9 +139,15 @@ pub fn date_notice(step: DateStep, label: &str) -> Option<String> {
 pub fn quick_picks(now_ms: i64, tz: i32) -> [(&'static str, DayPick); 3] {
     let today = DayPick::today(now_ms, tz);
     [
-        ("Yesterday", today.step_day(-1, now_ms, tz)),
-        ("1 week ago", today.step_day(-7, now_ms, tz)),
-        ("1 month ago", today.step_month(-1, now_ms, tz)),
+        (pick("Yesterday", "Dün"), today.step_day(-1, now_ms, tz)),
+        (
+            pick("1 week ago", "1 hafta önce"),
+            today.step_day(-7, now_ms, tz),
+        ),
+        (
+            pick("1 month ago", "1 ay önce"),
+            today.step_month(-1, now_ms, tz),
+        ),
     ]
 }
 
@@ -147,7 +157,10 @@ pub fn starts_later(at_ms: i64, start_ms: i64, tz: i32) -> bool {
 
 /// Pill for a reveal that landed on a later day.
 pub fn later_notice(label: &str) -> String {
-    format!("No messages on {label}: showing the next day with messages")
+    say!(
+        "No messages on {label}: showing the next day with messages",
+        "Bu günde mesaj yok: {label}. Mesaj olan sonraki gün gösteriliyor"
+    )
 }
 
 #[cfg(test)]
@@ -295,5 +308,43 @@ mod tests {
         assert!(starts_later(start + DAY, start, 0));
         // 23:00 UTC on the 9th is the 10th at +2h.
         assert!(starts_later(at(2026, 11, 9, 23), start, 2 * 3600));
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn labels_and_notices() {
+        with(Lang::Tr, || {
+            // Monday 9 Nov 2026, 12:00 UTC.
+            let now = days_from_civil(2026, 11, 9) * MS_PER_DAY + 43_200_000;
+            let today = DayPick::today(now, 0);
+            let label = |days: i32| today.step_day(days, now, 0).label(now, 0);
+            assert_eq!(label(0), "Bugün");
+            assert_eq!(label(-1), "Dün");
+            assert_eq!(label(-7), "2 Kas Pzt");
+            assert_eq!(label(-365), "9 Kas 2025");
+            let [y, w, m] = quick_picks(now, 0);
+            assert_eq!((y.0, w.0, m.0), ("Dün", "1 hafta önce", "1 ay önce"));
+            assert_eq!(
+                date_notice(DateStep::FurtherBack, "2 Kas Pzt").as_deref(),
+                Some("Bu günün mesajları daha geride: 2 Kas Pzt. Yüklemek için yukarı kaydırın.")
+            );
+            assert_eq!(
+                date_notice(DateStep::Newest, "Dün").as_deref(),
+                Some("Dün ve sonrasında mesaj yok")
+            );
+            assert_eq!(
+                date_notice(DateStep::Empty, "x").as_deref(),
+                Some("Henüz mesaj yok")
+            );
+            assert_eq!(
+                later_notice("Dün"),
+                "Bu günde mesaj yok: Dün. Mesaj olan sonraki gün gösteriliyor"
+            );
+        });
     }
 }

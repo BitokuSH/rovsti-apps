@@ -1,7 +1,9 @@
 //! The rows of a message's Info sheet and the text Copy puts on the clipboard.
 
 use crate::call_notes::when_line;
+use crate::lang::pick;
 use crate::recents::LocaleTime;
+use crate::say;
 use crate::sms::segments;
 
 /// Delivery state of a message.
@@ -19,13 +21,13 @@ pub enum InfoState {
 impl InfoState {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Pending => "Sending",
-            Self::Sent => "Sent",
-            Self::Delivered => "Delivered",
-            Self::Read => "Read",
-            Self::Played => "Played",
-            Self::Failed => "Not sent",
-            Self::Received => "Received",
+            Self::Pending => pick("Sending", "Gönderiliyor"),
+            Self::Sent => pick("Sent", "Gönderildi"),
+            Self::Delivered => pick("Delivered", "İletildi"),
+            Self::Read => pick("Read", "Okundu"),
+            Self::Played => pick("Played", "Oynatıldı"),
+            Self::Failed => pick("Not sent", "Gönderilemedi"),
+            Self::Received => pick("Received", "Alındı"),
         }
     }
 }
@@ -79,29 +81,33 @@ pub fn rows(input: &InfoInput<'_>, locale: LocaleTime) -> Vec<InfoRow> {
     if !input.outgoing
         && let Some(author) = known(input.author)
     {
-        out.push(row("From", author));
+        out.push(row(pick("From", "Gönderen"), author));
     }
     if input.at_ms > 0 {
-        let label = if input.outgoing { "Sent" } else { "Received" };
+        let label = if input.outgoing {
+            pick("Sent", "Gönderildi")
+        } else {
+            pick("Received", "Alındı")
+        };
         out.push(row(label, when_line(input.at_ms, locale)));
     }
     if input.outgoing
         && let Some(state) = input.state
     {
-        out.push(row("Status", state.label()));
+        out.push(row(pick("Status", "Durum"), state.label()));
     }
     if let Some(ms) = input.edited_ms.filter(|ms| *ms > 0) {
-        out.push(row("Edited", when_line(ms, locale)));
+        out.push(row(pick("Edited", "Düzenlendi"), when_line(ms, locale)));
     }
     if input.forwarded {
-        out.push(row("Forwarded", "Yes"));
+        out.push(row(pick("Forwarded", "İletilmiş"), pick("Yes", "Evet")));
     }
     if input.starred {
-        out.push(row("Starred", "Yes"));
+        out.push(row(pick("Starred", "Yıldızlı"), pick("Yes", "Evet")));
     }
     if let Some(channel) = input.channel {
         out.push(row(
-            "Via",
+            pick("Via", "Kanal"),
             match channel {
                 InfoChannel::WhatsApp => "WhatsApp",
                 InfoChannel::Sms => "SMS",
@@ -121,14 +127,17 @@ pub fn rows(input: &InfoInput<'_>, locale: LocaleTime) -> Vec<InfoRow> {
         };
         let value = if input.channel == Some(InfoChannel::Sms) {
             let parts = segments(text).parts;
-            format!("{chars} {unit}, {parts} SMS")
+            say!(
+                "{chars} {unit}, {parts} SMS",
+                "{chars} karakter, {parts} SMS"
+            )
         } else {
-            format!("{chars} {unit}")
+            say!("{chars} {unit}", "{chars} karakter")
         };
-        out.push(row("Length", value));
+        out.push(row(pick("Length", "Uzunluk"), value));
     }
     if let Some(media) = known(input.media) {
-        out.push(row("Media", media));
+        out.push(row(pick("Media", "Medya"), media));
     }
     out
 }
@@ -247,5 +256,58 @@ mod tests {
         let r = vec![row("Sent", "Thu 5 Nov 2026, 14:32"), row("Status", "Read")];
         assert_eq!(info_text(&r), "Sent: Thu 5 Nov 2026, 14:32\nStatus: Read");
         assert_eq!(info_text(&[]), "");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn rows_read_turkish() {
+        with(Lang::Tr, || {
+            let input = InfoInput {
+                channel: Some(InfoChannel::Sms),
+                at_ms: 1_762_353_120_000,
+                outgoing: true,
+                state: Some(InfoState::Failed),
+                edited_ms: Some(1_762_353_180_000),
+                forwarded: true,
+                starred: true,
+                sim: Some("SIM 2"),
+                text: Some("selam"),
+                media: Some("Fotoğraf"),
+                ..InfoInput::default()
+            };
+            let r = rows(&input, LocaleTime::default());
+            let labels: Vec<_> = r.iter().map(|r| r.label).collect();
+            assert_eq!(
+                labels,
+                [
+                    "Gönderildi",
+                    "Durum",
+                    "Düzenlendi",
+                    "İletilmiş",
+                    "Yıldızlı",
+                    "Kanal",
+                    "SIM",
+                    "Uzunluk",
+                    "Medya"
+                ]
+            );
+            assert_eq!(r[1].value, "Gönderilemedi");
+            assert_eq!(r[3].value, "Evet");
+            assert_eq!(r[7].value, "5 karakter, 1 SMS");
+            let incoming = InfoInput {
+                outgoing: false,
+                channel: None,
+                author: Some("Ada"),
+                ..input
+            };
+            let text = info_text(&rows(&incoming, LocaleTime::default()));
+            assert!(text.starts_with("Gönderen: Ada\nAlındı: "), "{text}");
+            assert!(text.contains("\nUzunluk: 5 karakter\n"), "{text}");
+        });
     }
 }

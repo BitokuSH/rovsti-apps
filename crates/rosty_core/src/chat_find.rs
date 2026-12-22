@@ -1,5 +1,7 @@
 //! Pure in-chat find: matching messages and stepping through the hits.
 
+use crate::lang::pick;
+use crate::say;
 use crate::search::fold;
 
 /// Indices of `texts` whose folded text contains the folded, trimmed `query`, in order.
@@ -53,8 +55,8 @@ impl FindCursor {
     /// "2 of 5" (1-based, oldest first) or "No matches".
     pub fn label(&self) -> String {
         match self.at {
-            Some(a) => format!("{} of {}", a + 1, self.hits.len()),
-            None => "No matches".to_owned(),
+            Some(a) => say!("{} of {}", "{} / {}", a + 1, self.hits.len()),
+            None => pick("No matches", "Eşleşme yok").to_owned(),
         }
     }
 
@@ -163,5 +165,19 @@ mod tests {
         let c = FindCursor::resume(vec![1, 4], Some(7), true);
         assert_eq!(c.current(), Some(4));
         assert!(!c.is_oldest());
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn position() {
+        with(Lang::Tr, || {
+            assert_eq!(FindCursor::new(vec![1, 4]).label(), "2 / 2");
+            assert_eq!(FindCursor::default().label(), "Eşleşme yok");
+        });
     }
 }

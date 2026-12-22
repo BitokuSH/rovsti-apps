@@ -401,7 +401,7 @@ fn access_decide(req: AccessReq) -> Result<AccessAns, FfiError> {
     Ok(AccessAns {
         ask: access::ask_for(req.state),
         notify_banner: access::notify_banner(req.notifications_on, req.notify_state),
-        contacts_banner: access::CONTACTS_OFF,
+        contacts_banner: access::contacts_off(),
         resume: access::resume_pulls(req.threads, req.contacts_denied),
     })
 }

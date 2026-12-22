@@ -1,6 +1,7 @@
 //! Phone numbers and e-mail addresses inside a message body, for tap actions.
 
-use crate::{otp, spam};
+use crate::lang::pick;
+use crate::{otp, say, spam};
 
 /// Something worth an action: call, add contact, write a mail.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,11 +148,11 @@ impl DetectAction {
     /// The pill text.
     pub fn label(&self) -> String {
         match self {
-            Self::Call(n) => format!("Call {n}"),
-            Self::Message(_) => "Message".to_owned(),
-            Self::CopyNumber(_) => "Copy number".to_owned(),
-            Self::Email(_) => "Email".to_owned(),
-            Self::CopyEmail(_) => "Copy".to_owned(),
+            Self::Call(n) => say!("Call {n}", "Ara: {n}"),
+            Self::Message(_) => pick("Message", "Mesaj").to_owned(),
+            Self::CopyNumber(_) => pick("Copy number", "Numarayı Kopyala").to_owned(),
+            Self::Email(_) => pick("Email", "E-posta").to_owned(),
+            Self::CopyEmail(_) => pick("Copy", "Kopyala").to_owned(),
         }
     }
 }
@@ -329,5 +330,32 @@ mod tests {
         assert!(!own.iter().any(|a| matches!(a, DetectAction::Call(_))));
         assert_eq!(own.len(), 4);
         assert_eq!(all[0].label(), "Call 0532 123 45 67");
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn labels_change_but_detection_does_not() {
+        let body = "Beni ara: 0532 123 45 67 veya ada@example.com";
+        let en = actions(body, 5, &[]);
+        with(Lang::Tr, || {
+            let tr = actions(body, 5, &[]);
+            assert_eq!(en, tr);
+            let labels: Vec<_> = tr.iter().map(DetectAction::label).collect();
+            assert_eq!(
+                labels,
+                [
+                    "Ara: 0532 123 45 67",
+                    "Mesaj",
+                    "Numarayı Kopyala",
+                    "E-posta",
+                    "Kopyala"
+                ]
+            );
+        });
     }
 }

@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::pick;
+
 /// How large message text is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -18,10 +20,10 @@ impl ChatTextSize {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Small => "Small",
-            Self::Default => "Default",
-            Self::Large => "Large",
-            Self::Larger => "Larger",
+            Self::Small => pick("Small", "Küçük"),
+            Self::Default => pick("Default", "Varsayılan"),
+            Self::Large => pick("Large", "Büyük"),
+            Self::Larger => pick("Larger", "Daha büyük"),
         }
     }
 
@@ -41,7 +43,7 @@ impl ChatTextSize {
 
     /// Sample line for the settings preview.
     pub fn preview_text() -> &'static str {
-        "The quick brown fox…"
+        pick("The quick brown fox…", "Pijamalı hasta yağız şoföre…")
     }
 }
 
@@ -81,5 +83,26 @@ mod tests {
     #[test]
     fn preview_not_empty() {
         assert!(!ChatTextSize::preview_text().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn labels() {
+        with(Lang::Tr, || {
+            assert_eq!(
+                ChatTextSize::ALL.map(ChatTextSize::label),
+                ["Küçük", "Varsayılan", "Büyük", "Daha büyük"]
+            );
+            assert_eq!(ChatTextSize::preview_text(), "Pijamalı hasta yağız şoföre…");
+            assert_eq!(
+                serde_json::to_string(&ChatTextSize::Small).expect("ok"),
+                "\"small\""
+            );
+        });
     }
 }

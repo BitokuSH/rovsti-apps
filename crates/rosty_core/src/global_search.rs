@@ -1,5 +1,7 @@
 //! Pure global message search: folded matching, snippets with a highlight range.
 
+use crate::lang::pick;
+use crate::say;
 use crate::search::fold;
 use std::ops::Range;
 
@@ -138,13 +140,13 @@ pub fn like_pattern(query: &str) -> String {
 /// Result count line: "3 results", "1 result", "No results"; partial adds a note.
 pub fn summary(hits: usize, partial: bool) -> String {
     let base = match hits {
-        0 => "No results".to_owned(),
-        1 => "1 result".to_owned(),
-        n if n >= MAX_HITS => format!("{MAX_HITS}+ results"),
-        n => format!("{n} results"),
+        0 => pick("No results", "Sonuç yok").to_owned(),
+        1 => pick("1 result", "1 sonuç").to_owned(),
+        n if n >= MAX_HITS => say!("{MAX_HITS}+ results", "{MAX_HITS}+ sonuç"),
+        n => say!("{n} results", "{n} sonuç"),
     };
     if partial {
-        format!("{base} in recent chats")
+        say!("{base} in recent chats", "{base} (son sohbetlerde)")
     } else {
         base
     }
@@ -173,16 +175,26 @@ pub fn footer(hits: usize, partial: bool, sms: Source, wa: Source) -> String {
     let notes = [
         match sms {
             Source::Searched => None,
-            Source::NoAccess => Some("SMS access is off, so texts were skipped"),
-            Source::NotLinked => Some("SMS is not available here"),
-            Source::Failed => Some("SMS search failed"),
+            Source::NoAccess => Some(pick(
+                "SMS access is off, so texts were skipped",
+                "SMS erişimi kapalı olduğu için SMS mesajları atlandı",
+            )),
+            Source::NotLinked => Some(pick(
+                "SMS is not available here",
+                "SMS burada kullanılamıyor",
+            )),
+            Source::Failed => Some(pick("SMS search failed", "SMS araması yapılamadı")),
         },
         match wa {
             Source::Searched => None,
-            Source::NoAccess | Source::NotLinked => {
-                Some("WhatsApp is not linked, so its chats were skipped")
-            }
-            Source::Failed => Some("WhatsApp search failed"),
+            Source::NoAccess | Source::NotLinked => Some(pick(
+                "WhatsApp is not linked, so its chats were skipped",
+                "WhatsApp bağlı olmadığı için sohbetleri atlandı",
+            )),
+            Source::Failed => Some(pick(
+                "WhatsApp search failed",
+                "WhatsApp araması yapılamadı",
+            )),
         },
     ];
     for note in notes.into_iter().flatten() {
@@ -245,8 +257,14 @@ pub fn jump_step(
 /// The pill for a jump that stopped short.
 pub fn jump_notice(step: JumpStep) -> Option<&'static str> {
     match step {
-        JumpStep::FurtherBack => Some("That message is further back. Scroll up to load it."),
-        JumpStep::Gone => Some("That message isn't here any more"),
+        JumpStep::FurtherBack => Some(pick(
+            "That message is further back. Scroll up to load it.",
+            "Bu mesaj daha geride. Yüklemek için yukarı kaydırın.",
+        )),
+        JumpStep::Gone => Some(pick(
+            "That message isn't here any more",
+            "Bu mesaj artık burada değil",
+        )),
         JumpStep::Reveal | JumpStep::LoadOlder => None,
     }
 }
@@ -367,5 +385,42 @@ mod tests {
         assert_eq!(jump_step(false, true, 0, None, 9), LoadOlder);
         assert!(jump_notice(FurtherBack).is_some_and(|t| t.contains("Scroll up")));
         assert!(jump_notice(Reveal).is_none());
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn footers_and_notices() {
+        with(Lang::Tr, || {
+            assert_eq!(summary(0, false), "Sonuç yok");
+            assert_eq!(summary(1, false), "1 sonuç");
+            assert_eq!(summary(3, true), "3 sonuç (son sohbetlerde)");
+            assert_eq!(summary(MAX_HITS, false), "200+ sonuç");
+            assert_eq!(
+                footer(0, false, Source::NoAccess, Source::NotLinked),
+                "Sonuç yok. SMS erişimi kapalı olduğu için SMS mesajları atlandı. \
+                 WhatsApp bağlı olmadığı için sohbetleri atlandı"
+            );
+            assert_eq!(
+                footer(2, false, Source::NotLinked, Source::Failed),
+                "2 sonuç. SMS burada kullanılamıyor. WhatsApp araması yapılamadı"
+            );
+            assert_eq!(
+                footer(2, false, Source::Failed, Source::Searched),
+                "2 sonuç. SMS araması yapılamadı"
+            );
+            assert_eq!(
+                jump_notice(JumpStep::FurtherBack),
+                Some("Bu mesaj daha geride. Yüklemek için yukarı kaydırın.")
+            );
+            assert_eq!(
+                jump_notice(JumpStep::Gone),
+                Some("Bu mesaj artık burada değil")
+            );
+        });
     }
 }

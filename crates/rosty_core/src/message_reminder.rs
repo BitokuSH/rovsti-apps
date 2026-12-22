@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::pick;
 use crate::reminder::{Slot, clock, local_day};
+use crate::say;
 
 const PREVIEW_CHARS: usize = 80;
 
@@ -32,6 +34,16 @@ fn one_line(s: &str) -> String {
     out
 }
 
+/// The chat title, or "Message" when it is blank.
+fn titled(title: &str) -> String {
+    let title = title.trim();
+    if title.is_empty() {
+        pick("Message", "Mesaj").to_owned()
+    } else {
+        title.to_owned()
+    }
+}
+
 /// A reminder, or `None` for a blank tag or message id. The id is `now_ms`.
 #[allow(clippy::too_many_arguments)]
 pub fn new_reminder(
@@ -49,14 +61,13 @@ pub fn new_reminder(
     if tag.is_empty() || message_id.is_empty() {
         return None;
     }
-    let title = title.trim();
     Some(MessageReminder {
         id: now_ms,
         tag: tag.to_owned(),
         message_id: message_id.to_owned(),
         message_at_ms,
         at_ms: slot.due_ms(now_ms, tz_offset_s),
-        title: if title.is_empty() { "Message" } else { title }.to_owned(),
+        title: titled(title),
         preview: one_line(preview),
     })
 }
@@ -74,25 +85,27 @@ pub fn chat_reminder(
     if tag.is_empty() || minutes <= 0 {
         return None;
     }
-    let title = title.trim();
     Some(MessageReminder {
         id: now_ms,
         tag: tag.to_owned(),
         message_id: String::new(),
         message_at_ms: now_ms,
         at_ms: now_ms.saturating_add(minutes.saturating_mul(60_000)),
-        title: if title.is_empty() { "Message" } else { title }.to_owned(),
+        title: titled(title),
         preview: one_line(preview),
     })
 }
 
-/// The struct plus the finished notification texts.
+/// The struct plus the finished notification texts, in the language of the moment they are made.
+///
+/// "Open the message" stays English: `MessageReminders.NO_PREVIEW_BODY` (Kotlin) compares the stored body with it to
+/// tell a reminder without message text.
 pub fn arm_json(r: &MessageReminder) -> String {
     let mut value = serde_json::to_value(r).unwrap_or_default();
     if let Some(map) = value.as_object_mut() {
         map.insert(
             "notif_title".into(),
-            format!("Reminder: {}", r.title).into(),
+            say!("Reminder: {}", "Hatırlatma: {}", r.title).into(),
         );
         let body = if r.preview.is_empty() {
             "Open the message"
@@ -137,15 +150,21 @@ pub fn for_message<'a>(
 pub fn set_text(r: &MessageReminder, now_ms: i64, tz_offset_s: i32) -> String {
     let time = clock(r.at_ms, tz_offset_s);
     match local_day(r.at_ms, tz_offset_s) - local_day(now_ms, tz_offset_s) {
-        ..=0 => format!("Reminder set for {time}"),
-        1 => format!("Reminder set for tomorrow at {time}"),
-        n => format!("Reminder set for in {n} days at {time}"),
+        ..=0 => say!("Reminder set for {time}", "Hatırlatma {time} için kuruldu"),
+        1 => say!(
+            "Reminder set for tomorrow at {time}",
+            "Hatırlatma yarın {time} için kuruldu"
+        ),
+        n => say!(
+            "Reminder set for in {n} days at {time}",
+            "Hatırlatma {n} gün sonra {time} için kuruldu"
+        ),
     }
 }
 
 /// Small badge on the message, e.g. "Reminder 18:05".
 pub fn badge_text(r: &MessageReminder, tz_offset_s: i32) -> String {
-    format!("Reminder {}", clock(r.at_ms, tz_offset_s))
+    say!("Reminder {}", "Hatırlatma {}", clock(r.at_ms, tz_offset_s))
 }
 
 #[cfg(test)]
@@ -278,5 +297,37 @@ mod tests {
             set_text(&r, NOW, 3600),
             "Reminder set for tomorrow at 00:13"
         );
+    }
+}
+
+#[cfg(test)]
+mod turkish_tests {
+    use super::*;
+    use crate::lang::{Lang, with};
+
+    #[test]
+    fn texts_and_payload() {
+        with(Lang::Tr, || {
+            const NOW: i64 = 1_700_000_000_000; // 2023-11-14 22:13:20 UTC
+            let make = |title: &str, minutes| {
+                chat_reminder("wa:abc", title, "", minutes, NOW).expect("a reminder")
+            };
+            let r = make("Ayşe", 60);
+            assert_eq!(set_text(&r, NOW, 0), "Hatırlatma 23:13 için kuruldu");
+            assert_eq!(badge_text(&r, 0), "Hatırlatma 23:13");
+            assert_eq!(
+                set_text(&make("Ayşe", 180), NOW, 0),
+                "Hatırlatma yarın 01:13 için kuruldu"
+            );
+            assert_eq!(
+                set_text(&make("Ayşe", 3 * 1440), NOW, 0),
+                "Hatırlatma 3 gün sonra 22:13 için kuruldu"
+            );
+            assert_eq!(make(" ", 60).title, "Mesaj");
+            let armed: serde_json::Value = serde_json::from_str(&arm_json(&r)).expect("json");
+            assert_eq!(armed["notif_title"], "Hatırlatma: Ayşe");
+            // Kotlin compares this one (see `arm_json`).
+            assert_eq!(armed["notif_body"], "Open the message");
+        });
     }
 }
