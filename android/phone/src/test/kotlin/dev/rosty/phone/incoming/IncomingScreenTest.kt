@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
+import dev.rosty.design.backdrop.BackdropDebug
 import dev.rosty.design.media.AuraAnimating
 import dev.rosty.design.media.AuraStill
 import dev.rosty.design.motion.LocalReduceMotion
@@ -113,7 +114,7 @@ class IncomingScreenTest : ShotTest() {
         compose.onNodeWithTag(IncomingTags.Sim).assertIsDisplayed()
     }
 
-    // ---- F20: plain secondary actions ------------------------------------------------------------------------------
+    // ---- F20: the secondary actions --------------------------------------------------------------------------------
 
     private fun luminance(argb: Int): Int = ((argb shr 16) and 0xFF) + ((argb shr 8) and 0xFF) + (argb and 0xFF)
 
@@ -124,19 +125,21 @@ class IncomingScreenTest : ShotTest() {
         return sum
     }
 
-    @Test fun theSecondaryActionsHaveNoDiscBehindThem() {
-        show(aura = AuraMode.Shot)
-        val root = compose.onRoot().captureToImage().asAndroidBitmap()
-        val density = compose.density
-        for (tag in listOf(IncomingTags.Remind, IncomingTags.Message, IncomingTags.Silence)) {
-            val b = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-            val y = (b.top + with(density) { 22.dp.toPx() }).toInt()
-            val inside = root.getPixel((b.center.x - with(density) { 20.dp.toPx() }).toInt(), y)
-            val outside = root.getPixel((b.center.x - with(density) { 70.dp.toPx() }).toInt(), y)
-            for (shift in listOf(16, 8, 0)) {
-                val d = kotlin.math.abs(((inside shr shift) and 0xFF) - ((outside shr shift) and 0xFF))
-                assertTrue("$tag: a disc would show here (channel diff $d)", d < 30)
+    @Test fun everyButtonIsGlassOverTheCallColours() {
+        BackdropDebug.clear()
+        BackdropDebug.enabled = true
+        try {
+            show(aura = AuraMode.Shot)
+            compose.onRoot().captureToImage()
+            val records = BackdropDebug.snapshot()
+            for (tag in listOf("call.secondary", "call.answer")) {
+                val drawn = records.filter { it.tag == tag }
+                assertTrue("$tag was drawn", drawn.isNotEmpty())
+                assertTrue("$tag bends the backdrop: $drawn", drawn.all { it.hasRenderEffect })
             }
+        } finally {
+            BackdropDebug.enabled = false
+            BackdropDebug.clear()
         }
     }
 
@@ -152,16 +155,15 @@ class IncomingScreenTest : ShotTest() {
         }
     }
 
-    @Test fun aPressedSecondaryActionDims() {
+    @Test fun aPressedSecondaryActionLightsUp() {
         show(aura = AuraMode.Shot)
         val rest = nodeLuminance(IncomingTags.Remind)
         compose.onNodeWithTag(IncomingTags.Remind).performTouchInput { down(center) }
-        compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeByFrame()
+        advance(200)
         val pressed = nodeLuminance(IncomingTags.Remind)
-        assertTrue("pressed $pressed < rest $rest", pressed < rest)
+        assertTrue("pressed $pressed > rest $rest", pressed > rest)
         compose.onNodeWithTag(IncomingTags.Remind).performTouchInput { up() }
-        advance(400)
+        advance(2_000)
         assertEquals(rest, nodeLuminance(IncomingTags.Remind))
     }
 
