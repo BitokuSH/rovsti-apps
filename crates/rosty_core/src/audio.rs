@@ -8,6 +8,8 @@
 //! Display order: Bluetooth (newest arrival first), wired headset, Speaker,
 //! Phone, then unknown types. At most [`MAX_ROWS`] rows live in a fixed array.
 
+use crate::lang::pick;
+use crate::say;
 use crate::wire::{Endpoint, EndpointHint, EndpointType};
 
 /// The most rows the popover ever holds (AD-35).
@@ -61,13 +63,13 @@ impl Row {
     /// The second line of the row; empty for Phone and Speaker.
     pub fn subtitle(&self) -> &'static str {
         if self.unavailable {
-            "Unavailable with this device"
+            pick("Unavailable with this device", "Bu cihazla kullanılamaz")
         } else if self.ghost {
-            "Disconnected"
+            pick("Disconnected", "Bağlantı kesildi")
         } else if self.hearing_aid {
-            "Hearing aid"
+            pick("Hearing aid", "İşitme cihazı")
         } else if matches!(self.kind, RowKind::Bluetooth | RowKind::WiredHeadset) {
-            "Connected"
+            pick("Connected", "Bağlı")
         } else {
             ""
         }
@@ -182,12 +184,19 @@ impl EndpointList {
                 bluetooth_ordinal += 1;
             }
             let label = match kind {
-                RowKind::Phone => "Phone".to_owned(),
-                RowKind::Speaker => "Speaker".to_owned(),
-                RowKind::Bluetooth if nameless => format!("Bluetooth device {bluetooth_ordinal}"),
+                RowKind::Phone => pick("Phone", "Telefon").to_owned(),
+                RowKind::Speaker => pick("Speaker", "Hoparlör").to_owned(),
+                RowKind::Bluetooth if nameless => say!(
+                    "Bluetooth device {bluetooth_ordinal}",
+                    "Bluetooth cihazı {bluetooth_ordinal}"
+                ),
                 RowKind::Bluetooth => name.to_owned(),
-                RowKind::WiredHeadset if name.is_empty() => "Wired headset".to_owned(),
-                RowKind::Unknown if name.is_empty() => "Other output".to_owned(),
+                RowKind::WiredHeadset if name.is_empty() => {
+                    pick("Wired headset", "Kablolu kulaklık").to_owned()
+                }
+                RowKind::Unknown if name.is_empty() => {
+                    pick("Other output", "Diğer çıkış").to_owned()
+                }
                 _ => name.to_owned(),
             };
             let hearing_aid = kind == RowKind::Bluetooth
@@ -228,7 +237,7 @@ impl EndpointList {
         if live > 0 && !has_phone {
             rows.push(Row {
                 kind: RowKind::Phone,
-                label: "Phone".to_owned(),
+                label: pick("Phone", "Telefon").to_owned(),
                 unavailable: true,
                 ..Row::default()
             });
@@ -723,5 +732,44 @@ mod tests {
             ..Diff::default()
         });
         assert!(s.selection.is_none(), "a round trip is no change");
+    }
+
+    #[test]
+    fn turkish_labels() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let mut eps = phone_speaker();
+            eps.push(ep("b1", EndpointType::Bluetooth, None, false));
+            eps.push(ep("w1", EndpointType::WiredHeadset, None, false));
+            eps.push(ep("u1", EndpointType::Unknown, None, false));
+            let list = EndpointList::from_snapshot(&eps, None);
+            let mut shown = labels(&list);
+            shown.sort_unstable();
+            assert_eq!(
+                shown,
+                [
+                    "Bluetooth cihazı 1",
+                    "Diğer çıkış",
+                    "Hoparlör",
+                    "Kablolu kulaklık",
+                    "Telefon"
+                ]
+            );
+            assert_eq!(list.get("b1").expect("some").subtitle(), "Bağlı");
+            let row = Row {
+                unavailable: true,
+                ..Row::default()
+            };
+            assert_eq!(row.subtitle(), "Bu cihazla kullanılamaz");
+            let row = Row {
+                ghost: true,
+                ..Row::default()
+            };
+            assert_eq!(row.subtitle(), "Bağlantı kesildi");
+            let row = Row {
+                hearing_aid: true,
+                ..Row::default()
+            };
+            assert_eq!(row.subtitle(), "İşitme cihazı");
+        });
     }
 }

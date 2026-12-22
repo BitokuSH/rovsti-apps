@@ -3,6 +3,8 @@
 //! Both the system call log and the app's own WhatsApp history feed one
 //! [`StatCall`] list, so every number is computed by the same code.
 
+use crate::lang::{self, Lang, month_short, pick, weekday_short};
+use crate::say;
 use std::collections::HashMap;
 
 use crate::{
@@ -15,10 +17,6 @@ use crate::{
 /// The most calls `top_people` looks at.
 const MAX_CALLS: usize = 5000;
 const DAY_S: i64 = 86_400;
-const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -192,11 +190,16 @@ fn buckets(
     bars
 }
 
+/// The short weekday of a local day number: "Tue" / "Sal".
+fn weekday_word(day: i64) -> &'static str {
+    weekday_short(weekday(day) as u32 + 1)
+}
+
 /// `n` local days, oldest first, today last. Always `n` bars.
 pub fn last_days(calls: &[StatCall], now_ms: i64, tz_offset_s: i32, n: usize) -> Vec<DayBar> {
     let today = local_day(now_ms, tz_offset_s);
     buckets(calls, tz_offset_s, today - n as i64 + 1, 1, n, |d| {
-        WEEKDAYS[weekday(d)].to_owned()
+        weekday_word(d).to_owned()
     })
 }
 
@@ -212,7 +215,7 @@ pub fn last_weeks(calls: &[StatCall], now_ms: i64, tz_offset_s: i32, n: usize) -
         n,
         |d| {
             let (_, month, day) = civil_from_days(d);
-            format!("{day} {}", MONTHS[(month as usize - 1) % 12])
+            format!("{day} {}", month_short(month))
         },
     )
 }
@@ -313,7 +316,19 @@ pub enum Range {
 impl Range {
     pub const ALL: [Self; 3] = [Self::Week, Self::Days7, Self::Weeks8];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
+        match lang::current() {
+            Lang::En => self.file_label(),
+            Lang::Tr => match self {
+                Self::Week => "Bu hafta",
+                Self::Days7 => "7 gün",
+                Self::Weeks8 => "8 hafta",
+            },
+        }
+    }
+
+    /// The name written into the CSV and its file name, the same in every language.
+    const fn file_label(self) -> &'static str {
         match self {
             Self::Week => "This week",
             Self::Days7 => "7 days",
@@ -358,18 +373,23 @@ pub fn for_numbers_since(calls: &[StatCall], numbers: &[&str], since_ms: i64) ->
 /// `0 min`, `45 s`, `12 min`, `1 h 05 min`, `26 h 10 min`.
 pub fn talk_text(seconds: u64) -> String {
     match seconds {
-        0 => "0 min".to_owned(),
-        1..=59 => format!("{seconds} s"),
-        60..=3599 => format!("{} min", seconds / 60),
-        _ => format!("{} h {:02} min", seconds / 3600, seconds % 3600 / 60),
+        0 => pick("0 min", "0 dk").to_owned(),
+        1..=59 => say!("{seconds} s", "{seconds} sn"),
+        60..=3599 => say!("{} min", "{} dk", seconds / 60),
+        _ => say!(
+            "{} h {:02} min",
+            "{} sa {:02} dk",
+            seconds / 3600,
+            seconds % 3600 / 60
+        ),
     }
 }
 
 fn calls_text(n: u32) -> String {
     if n == 1 {
-        "1 call".to_owned()
+        pick("1 call", "1 arama").to_owned()
     } else {
-        format!("{n} calls")
+        say!("{n} calls", "{n} arama")
     }
 }
 
@@ -397,18 +417,21 @@ pub fn calls_in(calls: &[StatCall], start_ms: i64, end_ms: i64) -> Vec<StatCall>
 pub fn bucket_title(bar: &DayBar, range: Range, tz_offset_s: i32) -> String {
     let day = local_day(bar.day_start_ms, tz_offset_s);
     let (_, month, d) = civil_from_days(day);
-    let month = MONTHS[(month as usize - 1) % 12];
+    let month = month_short(month);
     if range == Range::Weeks8 {
-        format!("Week of {d} {month}")
+        say!("Week of {d} {month}", "{d} {month} haftası")
     } else {
-        format!("{} {d} {month}", WEEKDAYS[weekday(day)])
+        match lang::current() {
+            Lang::En => format!("{} {d} {month}", weekday_word(day)),
+            Lang::Tr => format!("{d} {month} {}", weekday_word(day)),
+        }
     }
 }
 
 /// `4 calls · 12 min` over the calls, `No calls` for none.
 pub fn bucket_summary(calls: &[StatCall]) -> String {
     if calls.is_empty() {
-        return "No calls".to_owned();
+        return pick("No calls", "Arama yok").to_owned();
     }
     summary_line(&totals_since(calls, i64::MIN))
 }
@@ -427,9 +450,9 @@ pub fn call_line(c: &StatCall, tz_offset_s: i32, hour12: bool) -> (String, Strin
             )
         });
     let dir = match c.dir {
-        StatDir::Incoming => "Incoming",
-        StatDir::Outgoing => "Outgoing",
-        StatDir::Missed => "Missed",
+        StatDir::Incoming => pick("Incoming", "Gelen"),
+        StatDir::Outgoing => pick("Outgoing", "Giden"),
+        StatDir::Missed => pick("Missed", "Cevapsız"),
     };
     let mut sub = format!(
         "{} · {dir}",
@@ -446,8 +469,9 @@ pub fn call_line(c: &StatCall, tz_offset_s: i32, hour12: bool) -> (String, Strin
 
 /// Plain multi-line text for sharing one person's statistics.
 pub fn share_text(name: &str, all: &Totals, week: &Totals) -> String {
-    format!(
+    say!(
         "Calls with {name}\nAll time: {}\nIncoming {} · Outgoing {} · Missed {}\nLongest call: {}\nThis week: {}",
+        "{name} ile aramalar\nTüm zamanlar: {}\nGelen {} · Giden {} · Cevapsız {}\nEn uzun arama: {}\nBu hafta: {}",
         summary_line(all),
         all.incoming,
         all.outgoing,
@@ -459,6 +483,8 @@ pub fn share_text(name: &str, all: &Totals, week: &Totals) -> String {
 
 /// Plain text for sharing a statistics page: the range, the summed totals and
 /// one line per person (the first 10). Empty when there is nothing to share.
+/// `StatsViewModel.kt` reads the person lines back (after two header lines, the text after `": "`), so every
+/// language keeps this shape.
 pub fn range_share_text(people: &[PersonStat], range: Range) -> String {
     const MAX_LINES: usize = 10;
     let mut sum = Totals::default();
@@ -474,8 +500,9 @@ pub fn range_share_text(people: &[PersonStat], range: Range) -> String {
     if sum.calls == 0 {
         return String::new();
     }
-    let mut out = format!(
+    let mut out = say!(
         "Call statistics, {}\n{}",
+        "Arama istatistikleri, {}\n{}",
         range.label().to_lowercase(),
         summary_line(&sum)
     );
@@ -510,7 +537,7 @@ pub fn people_csv(people: &[PersonStat], range: Range) -> String {
             t.missed,
             t.talk_s,
             t.longest_s,
-            cell(range.label())
+            cell(range.file_label())
         ));
     }
     out
@@ -519,7 +546,7 @@ pub fn people_csv(people: &[PersonStat], range: Range) -> String {
 /// `rosty-call-stats-this-week-2026-11-06.csv` for the local date of `now_ms`.
 pub fn stats_csv_file_name(range: Range, now_ms: i64, tz_offset_s: i32) -> String {
     let (y, m, d) = civil_from_days(local_day(now_ms, tz_offset_s));
-    let slug = crate::number_format::file_slug(range.label());
+    let slug = crate::number_format::file_slug(range.file_label());
     format!(
         "rosty-call-stats-{}-{y:04}-{m:02}-{d:02}.csv",
         slug.to_lowercase()
@@ -932,5 +959,53 @@ mod tests {
             sub.contains("pm") && sub.ends_with("Outgoing · 4:32"),
             "{sub}"
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            assert_eq!(
+                [0, 45, 125, 3900].map(talk_text),
+                ["0 dk", "45 sn", "2 dk", "1 sa 05 dk"]
+            );
+            let now = (MON_2024_11_04 + 12 * 3600) * 1000;
+            let calls = [
+                call("0532 111 22 33", now, 90, StatDir::Outgoing),
+                call("0532 111 22 33", now, 0, StatDir::Missed),
+            ];
+            let bars = last_days(&calls, now, 0, 7);
+            assert_eq!(bars.last().expect("some").label, "Pzt");
+            assert_eq!(
+                bucket_title(bars.last().expect("some"), Range::Week, 0),
+                "4 Kas Pzt"
+            );
+            let weeks = last_weeks(&calls, now, 0, 1);
+            assert_eq!(weeks[0].label, "4 Kas");
+            assert_eq!(bucket_title(&weeks[0], Range::Weeks8, 0), "4 Kas haftası");
+            assert_eq!(bucket_summary(&calls), "2 arama · 1 dk");
+            assert_eq!(bucket_summary(&[]), "Arama yok");
+            assert_eq!(call_line(&calls[0], 0, false).1, "12:00 · Giden · 1:30");
+            assert_eq!(call_line(&calls[1], 0, false).1, "12:00 · Cevapsız");
+            let all = totals_since(&calls, 0);
+            assert_eq!(
+                share_text("Ayşe", &all, &all),
+                "Ayşe ile aramalar\nTüm zamanlar: 2 arama · 1 dk\nGelen 0 · Giden 1 · Cevapsız 1\nEn uzun arama: 1 dk\nBu hafta: 2 arama · 1 dk"
+            );
+            let people = top_people(&calls, 0, 5);
+            assert_eq!(
+                range_share_text(&people, Range::Week),
+                "Arama istatistikleri, bu hafta\n2 arama · 1 dk\n0532 111 22 33: 2 arama · 1 dk"
+            );
+            assert_eq!(
+                Range::ALL.map(Range::label),
+                ["Bu hafta", "7 gün", "8 hafta"]
+            );
+            // The file and its name do not follow the language.
+            assert!(people_csv(&people, Range::Week).contains(",This week\r\n"));
+            assert_eq!(
+                stats_csv_file_name(Range::Week, now, 0),
+                "rosty-call-stats-this-week-2024-11-04.csv"
+            );
+        });
     }
 }

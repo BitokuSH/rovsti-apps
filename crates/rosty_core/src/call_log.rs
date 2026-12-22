@@ -3,8 +3,10 @@
 //! Pure functions over [`CallLogEntry`] (AD-14). Input is always newest first,
 //! exactly as the provider returns it.
 
+use crate::lang::{month_short, pick, weekday_name};
 use crate::phone_number::PhoneNumber;
 use crate::recents::{number_in, wanted_numbers};
+use crate::say;
 use crate::small_text::SmallText;
 use crate::wire::{CallLogEntry, CallLogKind};
 
@@ -234,9 +236,9 @@ pub fn blocked_ids_for_numbers(entries: &[CallLogEntry], numbers: &[&str]) -> Ve
 /// Confirmation text after deleting `n` calls.
 pub fn deleted_text(n: usize) -> String {
     if n == 1 {
-        "Deleted 1 call".to_owned()
+        pick("Deleted 1 call", "1 arama silindi").to_owned()
     } else {
-        format!("Deleted {n} calls")
+        say!("Deleted {n} calls", "{n} arama silindi")
     }
 }
 
@@ -282,9 +284,10 @@ pub struct TimeFormat {
     pub date_order: DateOrder,
 }
 
-/// "3:14 pm", "Yesterday", "Monday" or "12/10/26" (fits in 16 bytes).
+/// "3:14 pm", "Yesterday", "Monday" or "12/10/26" (fits in 16 bytes, also in Turkish: "Çarşamba" is 10).
 pub type RelativeTime = SmallText<16>;
 
+/// The English names, 0 = Sunday, whatever the language; words for people come from [`weekday_name`].
 pub(crate) const WEEKDAYS: [&str; 7] = [
     "Sunday",
     "Monday",
@@ -316,8 +319,8 @@ pub fn relative_time(
     let mut out = RelativeTime::new();
     match age_days {
         ..=0 => push_clock(&mut out, then_s.rem_euclid(SECS_PER_DAY), format.hour12),
-        1 => out.push_str("Yesterday"),
-        2..=6 => out.push_str(WEEKDAYS[weekday_index(then_day)]),
+        1 => out.push_str(pick("Yesterday", "Dün")),
+        2..=6 => out.push_str(weekday_name(weekday_index(then_day) as u32)),
         _ => push_short_date(&mut out, then_day, format.date_order),
     }
     out
@@ -333,6 +336,7 @@ pub fn day_key(at_ms: i64, tz_offset_s: i32) -> i64 {
     local_secs(at_ms, tz_offset_s).div_euclid(SECS_PER_DAY)
 }
 
+/// The English short names, whatever the language; words for people come from [`month_short`].
 pub(crate) const MONTHS_SHORT: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -342,12 +346,12 @@ pub(crate) const MONTHS_SHORT: [&str; 12] = [
 pub fn day_section(now_ms: i64, at_ms: i64, tz_offset_s: i32) -> String {
     let (now_day, day) = (day_key(now_ms, tz_offset_s), day_key(at_ms, tz_offset_s));
     match now_day - day {
-        ..=0 => "Today".to_owned(),
-        1 => "Yesterday".to_owned(),
-        2..=6 => WEEKDAYS[weekday_index(day)].to_owned(),
+        ..=0 => pick("Today", "Bugün").to_owned(),
+        1 => pick("Yesterday", "Dün").to_owned(),
+        2..=6 => weekday_name(weekday_index(day) as u32).to_owned(),
         _ => {
             let (year, month, d) = civil_from_days(day);
-            let month = MONTHS_SHORT[(month as usize - 1) % 12];
+            let month = month_short(month);
             if year == civil_from_days(now_day).0 {
                 format!("{d} {month}")
             } else {
@@ -1147,5 +1151,37 @@ mod tests {
     fn deleted_text_pluralises() {
         assert_eq!(deleted_text(1), "Deleted 1 call");
         assert_eq!(deleted_text(3), "Deleted 3 calls");
+    }
+
+    #[test]
+    fn turkish_days() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let f = TimeFormat {
+                hour12: false,
+                date_order: DateOrder::DayMonthYear,
+            };
+            let rel = |ago: i64| {
+                relative_time(FRI, FRI - ago * DAY, 0, f)
+                    .as_str()
+                    .to_owned()
+            };
+            assert_eq!(rel(1), "Dün");
+            let week: Vec<_> = (2..=6).map(rel).collect();
+            assert_eq!(
+                week,
+                ["Çarşamba", "Salı", "Pazartesi", "Pazar", "Cumartesi"]
+            );
+            assert_eq!(rel(8), relative_time(FRI, FRI - 8 * DAY, 0, f).as_str());
+            let day = |ago: i64| day_section(FRI, FRI - ago * DAY, 0);
+            assert_eq!(
+                (day(0), day(1), day(2)),
+                ("Bugün".into(), "Dün".into(), "Çarşamba".into())
+            );
+            assert_eq!((day(8), day(366)), ("29 Eki".into(), "5 Kas 2025".into()));
+            assert_eq!(
+                (deleted_text(1), deleted_text(3)),
+                ("1 arama silindi".into(), "3 arama silindi".into())
+            );
+        });
     }
 }

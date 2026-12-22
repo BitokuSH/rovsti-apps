@@ -4,6 +4,8 @@
 //! labels need refreshing), never inside a frame: every string a row draws or
 //! speaks is ready here, so scrolling only copies handles.
 
+use crate::lang::{self, Lang, pick};
+use crate::say;
 use crate::{
     avatar,
     call_log::{
@@ -42,18 +44,20 @@ impl Direction {
     /// Spoken type of the call ("missed call").
     fn phrase(self) -> &'static str {
         match self {
-            Self::Incoming => "incoming call",
-            Self::Outgoing => "outgoing call",
-            Self::Missed => "missed call",
-            Self::Declined => "declined call",
-            Self::Voicemail => "voicemail",
-            Self::Unknown => "call",
+            Self::Incoming => pick("incoming call", "gelen arama"),
+            Self::Outgoing => pick("outgoing call", "giden arama"),
+            Self::Missed => pick("missed call", "cevapsız arama"),
+            Self::Declined => pick("declined call", "reddedilen arama"),
+            Self::Voicemail => pick("voicemail", "sesli mesaj"),
+            Self::Unknown => pick("call", "arama"),
         }
     }
 }
 
 /// Title shown when the log has no number at all.
-pub const UNKNOWN_NUMBER: &str = "Unknown number";
+pub fn unknown_number() -> &'static str {
+    pick("Unknown number", "Bilinmeyen numara")
+}
 
 /// One ready-to-draw Recents line.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -79,8 +83,7 @@ pub struct RowView {
     pub account_key: Option<String>,
     /// A WhatsApp call: the row draws a WhatsApp badge.
     pub whatsapp: bool,
-    /// An unnamed emergency number: the view words "Emergency" itself (the
-    /// Rust words here are English-only; Kotlin localises this one).
+    /// An unnamed emergency number: the view words "Emergency" itself.
     #[serde(default)]
     pub emergency: bool,
 }
@@ -174,7 +177,7 @@ fn view(row: &RecentsRow, now_ms: i64, locale: LocaleTime) -> RowView {
         .filter(|l| !l.is_empty());
     let named = name.is_some();
     let title = name.unwrap_or(if number.is_empty() {
-        UNKNOWN_NUMBER
+        unknown_number()
     } else {
         number
     });
@@ -184,11 +187,11 @@ fn view(row: &RecentsRow, now_ms: i64, locale: LocaleTime) -> RowView {
     // Subtitle: the word for the unusual types (and for any unnamed row, where
     // the title is the number), then the label, or the number under a name.
     let word = match direction {
-        Direction::Missed => Some("Missed"),
-        Direction::Declined => Some("Declined"),
-        Direction::Voicemail => Some("Voicemail"),
-        Direction::Incoming if !named => Some("Incoming"),
-        Direction::Outgoing if !named => Some("Outgoing"),
+        Direction::Missed => Some(pick("Missed", "Cevapsız")),
+        Direction::Declined => Some(pick("Declined", "Reddedilen")),
+        Direction::Voicemail => Some(pick("Voicemail", "Sesli mesaj")),
+        Direction::Incoming if !named => Some(pick("Incoming", "Gelen")),
+        Direction::Outgoing if !named => Some(pick("Outgoing", "Giden")),
         _ => None,
     };
     let detail = if named {
@@ -207,10 +210,10 @@ fn view(row: &RecentsRow, now_ms: i64, locale: LocaleTime) -> RowView {
     aria.push_str(", ");
     aria.push_str(direction.phrase());
     if emergency {
-        aria.push_str(", emergency number");
+        aria.push_str(pick(", emergency number", ", acil durum numarası"));
     }
     if row.count > 1 {
-        aria.push_str(&format!(", {} calls", row.count));
+        aria.push_str(&say!(", {} calls", ", {} arama", row.count));
     }
     if row.whatsapp {
         aria.push_str(", WhatsApp");
@@ -222,9 +225,12 @@ fn view(row: &RecentsRow, now_ms: i64, locale: LocaleTime) -> RowView {
         aria.push_str(label);
     }
     aria.push_str(if row.callable {
-        ". Double tap to call."
+        pick(". Double tap to call.", ". Aramak için iki kez dokunun.")
     } else {
-        ". Unknown number, cannot call back."
+        pick(
+            ". Unknown number, cannot call back.",
+            ". Bilinmeyen numara, geri aranamaz.",
+        )
     });
 
     RowView {
@@ -529,8 +535,7 @@ pub fn blocked_history(
     lines
 }
 
-/// Title and detail of one history line.
-pub fn history_text(line: &HistoryLine, now_ms: i64, locale: LocaleTime) -> (String, String) {
+fn history_title_en(line: &HistoryLine) -> String {
     let base = if line.blocked {
         "Blocked call"
     } else {
@@ -543,10 +548,42 @@ pub fn history_text(line: &HistoryLine, now_ms: i64, locale: LocaleTime) -> (Str
             CallType::Unknown => "Call",
         }
     };
-    let title = if line.whatsapp {
+    if line.whatsapp {
         format!("WhatsApp {base}")
     } else {
         base.to_owned()
+    }
+}
+
+/// "Cevapsız arama", "Cevapsız WhatsApp araması": the app's name goes before the noun, not in front.
+fn history_title_tr(line: &HistoryLine) -> String {
+    let kind = if line.blocked {
+        "Engellenen "
+    } else {
+        match line.call_type {
+            CallType::Missed => "Cevapsız ",
+            CallType::Incoming => "Gelen ",
+            CallType::Outgoing => "Giden ",
+            CallType::Declined => "Reddedilen ",
+            CallType::Voicemail if line.whatsapp => return "WhatsApp sesli mesajı".to_owned(),
+            CallType::Voicemail => return "Sesli mesaj".to_owned(),
+            CallType::Unknown if line.whatsapp => "",
+            CallType::Unknown => return "Arama".to_owned(),
+        }
+    };
+    let noun = if line.whatsapp {
+        "WhatsApp araması"
+    } else {
+        "arama"
+    };
+    format!("{kind}{noun}")
+}
+
+/// Title and detail of one history line.
+pub fn history_text(line: &HistoryLine, now_ms: i64, locale: LocaleTime) -> (String, String) {
+    let title = match lang::current() {
+        Lang::En => history_title_en(line),
+        Lang::Tr => history_title_tr(line),
     };
 
     let day = |ms: i64| (ms.div_euclid(1000) + i64::from(locale.tz_offset_s)).div_euclid(86_400);
@@ -875,7 +912,7 @@ mod tests {
     #[test]
     fn private_numbers_are_inert_and_announce_it() {
         let v = views(&[entry(1, "", CallLogKind::Missed, MIN, None)]);
-        assert_eq!(v[0].title, UNKNOWN_NUMBER);
+        assert_eq!(v[0].title, unknown_number());
         assert!(!v[0].callable);
         assert!(v[0].aria.ends_with("Unknown number, cannot call back."));
     }
@@ -1165,5 +1202,61 @@ mod tests {
         assert_eq!(section_for(&rows, &all, 9, NOW, 0), None);
         assert_eq!(section_for(&rows, &[], 0, NOW, 0), None);
         assert_eq!(section_for(&rows, &[99], 0, NOW, 0), None);
+    }
+
+    #[test]
+    fn turkish_rows() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let v = views(&[
+                call(3, "0532 111 22 33", CallLogKind::Missed, MIN, 0),
+                call(2, "0532 111 22 33", CallLogKind::Missed, 2 * MIN, 0),
+                call(1, "", CallLogKind::Incoming, 3 * MIN, 0),
+            ]);
+            assert_eq!(v[0].subtitle, "Cevapsız");
+            assert!(
+                v[0].aria.contains(", cevapsız arama, 2 arama, "),
+                "{}",
+                v[0].aria
+            );
+            assert!(v[0].aria.ends_with(". Aramak için iki kez dokunun."));
+            assert_eq!(v[1].title, "Bilinmeyen numara");
+            assert!(v[1].aria.ends_with(". Bilinmeyen numara, geri aranamaz."));
+            let title = |t, wa| history_text(&line(t, wa, 0, 0), NOW, LocaleTime::default()).0;
+            let all = [
+                CallType::Missed,
+                CallType::Incoming,
+                CallType::Outgoing,
+                CallType::Declined,
+                CallType::Voicemail,
+                CallType::Unknown,
+            ];
+            assert_eq!(
+                all.map(|t| title(t, false)),
+                [
+                    "Cevapsız arama",
+                    "Gelen arama",
+                    "Giden arama",
+                    "Reddedilen arama",
+                    "Sesli mesaj",
+                    "Arama",
+                ]
+            );
+            assert_eq!(
+                all.map(|t| title(t, true)),
+                [
+                    "Cevapsız WhatsApp araması",
+                    "Gelen WhatsApp araması",
+                    "Giden WhatsApp araması",
+                    "Reddedilen WhatsApp araması",
+                    "WhatsApp sesli mesajı",
+                    "WhatsApp araması",
+                ]
+            );
+            let mut blocked = line(CallType::Missed, false, 24 * 60 * MIN, 0);
+            blocked.blocked = true;
+            let (title, detail) = history_text(&blocked, NOW, LocaleTime::default());
+            assert_eq!(title, "Engellenen arama");
+            assert!(detail.starts_with("Dün "), "{detail}");
+        });
     }
 }

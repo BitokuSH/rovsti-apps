@@ -12,6 +12,8 @@
 //! content) changes nothing in it.
 
 use crate::call::{CallModel, caller_label};
+use crate::lang::pick;
+use crate::say;
 use crate::small_text::SmallText;
 use crate::wire::{CallSnapshot, PendingOp, WireCall, WireCallState, caps, props};
 use std::borrow::Cow;
@@ -73,7 +75,7 @@ impl Participant<'_> {
                 false,
             )
         } else {
-            Cow::Owned(format!("Participant {}", self.index))
+            Cow::Owned(say!("Participant {}", "Katılımcı {}", self.index))
         }
     }
 
@@ -145,7 +147,10 @@ impl<'a> Participants<'a> {
         }
         let mut out = SmallText::new();
         out.push_padded(known as u64, 1);
-        out.push_str(if known == 1 { " person" } else { " people" });
+        out.push_str(match known {
+            1 => pick(" person", " kişi"),
+            _ => pick(" people", " kişi"),
+        });
         Some(out)
     }
 }
@@ -399,21 +404,54 @@ pub enum DisabledReason {
 }
 
 impl DisabledReason {
-    pub const fn text(self) -> &'static str {
+    pub fn text(self) -> &'static str {
         match self {
-            Self::Emergency => "Not available during an emergency call",
-            Self::Pending => "Finishing the last action",
-            Self::Incoming => "Answer or decline the incoming call first",
-            Self::TwoCalls => "Two calls are already in progress",
-            Self::AddCallCarrier => "Your carrier doesn't allow adding calls",
-            Self::NeedsTwoCalls => "Merge needs two calls",
-            Self::MergeCarrier => "Your carrier doesn't allow merging calls",
-            Self::HoldUnsupported => "This call can't be put on hold",
-            Self::SwapUnsupported => "Your carrier doesn't allow swapping calls",
-            Self::CurrentCallCannotHold => "Ends the current call instead: it can't be held",
-            Self::OnHold => "Resume the call first",
-            Self::Connecting => "Wait for the call to connect",
-            Self::WhatsAppCall => "Not available on WhatsApp calls",
+            Self::Emergency => pick(
+                "Not available during an emergency call",
+                "Acil durum araması sırasında kullanılamaz",
+            ),
+            Self::Pending => pick("Finishing the last action", "Son işlem tamamlanıyor"),
+            Self::Incoming => pick(
+                "Answer or decline the incoming call first",
+                "Önce gelen aramayı yanıtlayın veya reddedin",
+            ),
+            Self::TwoCalls => pick(
+                "Two calls are already in progress",
+                "Zaten iki arama sürüyor",
+            ),
+            Self::AddCallCarrier => pick(
+                "Your carrier doesn't allow adding calls",
+                "Operatörünüz arama eklemeye izin vermiyor",
+            ),
+            Self::NeedsTwoCalls => pick(
+                "Merge needs two calls",
+                "Birleştirmek için iki arama gerekir",
+            ),
+            Self::MergeCarrier => pick(
+                "Your carrier doesn't allow merging calls",
+                "Operatörünüz aramaları birleştirmeye izin vermiyor",
+            ),
+            Self::HoldUnsupported => pick(
+                "This call can't be put on hold",
+                "Bu arama beklemeye alınamaz",
+            ),
+            Self::SwapUnsupported => pick(
+                "Your carrier doesn't allow swapping calls",
+                "Operatörünüz aramaları değiştirmeye izin vermiyor",
+            ),
+            Self::CurrentCallCannotHold => pick(
+                "Ends the current call instead: it can't be held",
+                "Beklemeye alınamadığı için geçerli aramayı bitirir",
+            ),
+            Self::OnHold => pick("Resume the call first", "Önce aramayı sürdürün"),
+            Self::Connecting => pick(
+                "Wait for the call to connect",
+                "Aramanın bağlanmasını bekleyin",
+            ),
+            Self::WhatsAppCall => pick(
+                "Not available on WhatsApp calls",
+                "WhatsApp aramalarında kullanılamaz",
+            ),
         }
     }
 }
@@ -1043,5 +1081,36 @@ mod tests {
         c.calls.pop();
         let d = SceneDiff::between(&a, &c, false);
         assert!(d.participants && d.primary);
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let nobody = WireCall::default();
+            assert_eq!(
+                Participant {
+                    call: &nobody,
+                    index: 2
+                }
+                .label(),
+                "Katılımcı 2"
+            );
+            for (children, text) in [(&[8][..], "1 kişi"), (&[7, 8, 9], "3 kişi")] {
+                let s = snap(vec![conf(1, children)], Some(1), None);
+                let host = &s.calls[0];
+                assert_eq!(
+                    Participants::new(host, &s.calls)
+                        .summary()
+                        .expect("some")
+                        .as_str(),
+                    text
+                );
+            }
+            assert_eq!(
+                DisabledReason::NeedsTwoCalls.text(),
+                "Birleştirmek için iki arama gerekir"
+            );
+            assert_eq!(DisabledReason::OnHold.text(), "Önce aramayı sürdürün");
+        });
     }
 }

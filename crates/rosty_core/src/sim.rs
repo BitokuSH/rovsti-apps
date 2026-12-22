@@ -7,6 +7,7 @@
 //! Everything here is pure and built once per `phone_accounts` pull, never per
 //! frame. The call-log lookup is a small sorted vector (two or three entries).
 
+use crate::lang::pick;
 use std::sync::Arc;
 
 use crate::wire::PhoneAccounts;
@@ -153,7 +154,7 @@ impl SimInfo {
     pub fn default_label(&self) -> &str {
         match self.default_key().and_then(|k| self.find(k)) {
             Some(account) => &account.title,
-            None => "Ask every time",
+            None => pick("Ask every time", "Her seferinde sor"),
         }
     }
 }
@@ -359,5 +360,15 @@ mod tests {
     fn argb_unpacks_channels() {
         let rgb = argb_rgb(0xFF336699_u32 as i32);
         assert!((rgb[0] - 0.2).abs() < 0.01 && (rgb[2] - 0.6).abs() < 0.01);
+    }
+
+    #[test]
+    fn turkish_default_label() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            assert_eq!(
+                SimInfo::from_payload(&two()).default_label(),
+                "Her seferinde sor"
+            );
+        });
     }
 }

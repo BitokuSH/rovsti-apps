@@ -9,6 +9,7 @@
 use std::{collections::VecDeque, fs, path::Path};
 
 use rosty_core::{
+    lang::pick,
     recents::ExtraCall,
     wire::{Handoff, HandoffAction, WaCallAction},
 };
@@ -16,12 +17,17 @@ use rosty_wa_proto::{CallDirection, CallPhase, CallUpdate, EndReason, WaCallHist
 
 use crate::storage;
 
-/// Shown when a WhatsApp call is wanted but no gateway link exists.
+/// The [`can_place`] refusal when no gateway link exists.
 pub const NOT_CONNECTED: &str = "WhatsApp is not connected";
 
 /// The sentence shown when Keypad, Hold, Add call or Note is tapped on a WhatsApp call: the gateway carries one
 /// audio stream per call, so these have no WhatsApp equivalent (they are drawn dimmed, never hidden).
-pub const UNAVAILABLE_NOTE: &str = "Not available on WhatsApp calls";
+pub fn unavailable_note() -> &'static str {
+    pick(
+        "Not available on WhatsApp calls",
+        "WhatsApp aramalarında kullanılamaz",
+    )
+}
 
 /// The local WhatsApp call history, next to `prefs.json`.
 pub const HISTORY_FILE: &str = "wa-calls.json";
@@ -130,7 +136,7 @@ impl Tracker {
     }
 }
 
-/// Whether a WhatsApp call may be started now; the error is shown to the user.
+/// Whether a WhatsApp call may be started now. The error is an `FfiError` message: the apps show their own words.
 pub fn can_place(connected: bool, busy: bool, number: &str) -> Result<(), &'static str> {
     if number.trim().is_empty() {
         Err("No number to call")
@@ -272,16 +278,18 @@ pub fn format_elapsed(seconds: u64) -> String {
 /// The line under the caller's name.
 pub fn status_line(view: &WaCallView) -> String {
     match (&view.phase, view.direction) {
-        (CallPhase::Ringing, CallDirection::In) => "WhatsApp call".into(),
-        (CallPhase::Ringing, CallDirection::Out) => "Calling…".into(),
-        (CallPhase::Connecting, _) => "Connecting…".into(),
+        (CallPhase::Ringing, CallDirection::In) => pick("WhatsApp call", "WhatsApp araması").into(),
+        (CallPhase::Ringing, CallDirection::Out) => pick("Calling…", "Aranıyor…").into(),
+        (CallPhase::Connecting, _) => pick("Connecting…", "Bağlanıyor…").into(),
         (CallPhase::Active, _) => format_elapsed(view.elapsed_s),
         (CallPhase::Ended(reason), _) => match reason {
-            EndReason::Hangup | EndReason::Remote => "Call ended".into(),
-            EndReason::Rejected => "Declined".into(),
-            EndReason::Missed => "Missed call".into(),
-            EndReason::ElsewhereAnswered => "Answered on another device".into(),
-            EndReason::Failed(_) => "Call failed".into(),
+            EndReason::Hangup | EndReason::Remote => pick("Call ended", "Arama bitti").into(),
+            EndReason::Rejected => pick("Declined", "Reddedildi").into(),
+            EndReason::Missed => pick("Missed call", "Cevapsız arama").into(),
+            EndReason::ElsewhereAnswered => {
+                pick("Answered on another device", "Başka bir cihazda yanıtlandı").into()
+            }
+            EndReason::Failed(_) => pick("Call failed", "Arama başarısız").into(),
         },
     }
 }
@@ -687,5 +695,35 @@ mod tests {
         assert_eq!(back.iter().count(), 1);
         assert!(back.knows("a"), "a deleted call stays deleted");
         assert_eq!(extra_calls(&back).len(), 1);
+    }
+
+    #[test]
+    fn turkish_status_lines() {
+        rosty_core::lang::with(rosty_core::lang::Lang::Tr, || {
+            let line = |dir, phase| {
+                let mut t = Tracker::default();
+                t.on_update(update("a", dir, CallPhase::Ringing), 0);
+                t.on_update(update("a", dir, phase), 0);
+                status_line(&t.view(0).expect("some"))
+            };
+            assert_eq!(line(In, CallPhase::Ringing), "WhatsApp araması");
+            assert_eq!(line(Out, CallPhase::Ringing), "Aranıyor…");
+            assert_eq!(line(Out, CallPhase::Connecting), "Bağlanıyor…");
+            assert_eq!(
+                line(In, CallPhase::Ended(EndReason::Rejected)),
+                "Reddedildi"
+            );
+            assert_eq!(
+                line(In, CallPhase::Ended(EndReason::Missed)),
+                "Cevapsız arama"
+            );
+            assert_eq!(line(In, CallPhase::Ended(EndReason::Hangup)), "Arama bitti");
+            assert_eq!(unavailable_note(), "WhatsApp aramalarında kullanılamaz");
+            // An error message for the caller, not a text on screen.
+            assert_eq!(
+                can_place(false, false, "1"),
+                Err("WhatsApp is not connected")
+            );
+        });
     }
 }

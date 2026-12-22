@@ -4,6 +4,8 @@
 //! after a backup restore, and a note typed during a call exists before the
 //! call is logged.
 
+use crate::lang::{self, Lang, month_short, pick, weekday_short};
+use crate::say;
 use serde::{Deserialize, Serialize};
 
 use crate::call_log::{CallType, DateOrder, civil_from_days, clock_text, format_duration};
@@ -287,23 +289,23 @@ pub struct CallDetails {
     pub number: String,
 }
 
-const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 fn when_text(ms: i64, locale: LocaleTime) -> String {
     let local_s = ms.div_euclid(1000) + i64::from(locale.tz_offset_s);
     let days = local_s.div_euclid(86_400);
     let (y, m, d) = civil_from_days(days);
-    let weekday = WEEKDAYS[(days + 4).rem_euclid(7) as usize];
-    let month = MONTHS[(m.clamp(1, 12) - 1) as usize];
+    let weekday = weekday_short((days + 4).rem_euclid(7) as u32);
+    let month = month_short(m);
     let clock = clock_text(ms, locale.tz_offset_s, locale.format.hour12);
     let clock = clock.as_str();
-    match locale.format.date_order {
-        DateOrder::DayMonthYear => format!("{weekday} {d} {month} {y}, {clock}"),
-        DateOrder::MonthDayYear => format!("{weekday} {month} {d}, {y}, {clock}"),
-        DateOrder::YearMonthDay => format!("{weekday} {y}-{m:02}-{d:02}, {clock}"),
+    let date = match locale.format.date_order {
+        DateOrder::DayMonthYear => format!("{d} {month} {y}"),
+        DateOrder::MonthDayYear => format!("{month} {d}, {y}"),
+        DateOrder::YearMonthDay => format!("{y}-{m:02}-{d:02}"),
+    };
+    // Turkish names the weekday after the date: "5 Kas 2026 Per, 14:32".
+    match lang::current() {
+        Lang::En => format!("{weekday} {date}, {clock}"),
+        Lang::Tr => format!("{date} {weekday}, {clock}"),
     }
 }
 
@@ -322,7 +324,7 @@ pub fn details(
     } else {
         match sim.map(str::trim).filter(|s| !s.is_empty()) {
             Some(s) => s.to_owned(),
-            None => "Mobile".to_owned(),
+            None => pick("Mobile", "Cep").to_owned(),
         }
     };
     CallDetails {
@@ -338,16 +340,16 @@ pub fn details(
 pub fn details_text(d: &CallDetails, note: Option<&str>) -> String {
     let mut out = String::new();
     if !d.number.is_empty() {
-        out.push_str(&format!("Number: {}\n", d.number));
+        out.push_str(&say!("Number: {}\n", "Numara: {}\n", d.number));
     }
-    out.push_str(&format!("When: {}\n", d.when));
-    out.push_str(&format!("Type: {}\n", d.title));
+    out.push_str(&say!("When: {}\n", "Zaman: {}\n", d.when));
+    out.push_str(&say!("Type: {}\n", "Tür: {}\n", d.title));
     if let Some(dur) = &d.duration {
-        out.push_str(&format!("Duration: {dur}\n"));
+        out.push_str(&say!("Duration: {dur}\n", "Süre: {dur}\n"));
     }
-    out.push_str(&format!("Via: {}", d.channel));
+    out.push_str(&say!("Via: {}", "Hat: {}", d.channel));
     if let Some(note) = note.and_then(clean) {
-        out.push_str(&format!("\nNote: {note}"));
+        out.push_str(&say!("\nNote: {note}", "\nNot: {note}"));
     }
     out
 }
@@ -357,15 +359,23 @@ pub fn details_text(d: &CallDetails, note: Option<&str>) -> String {
 pub fn share_text(d: &CallDetails, who: Option<&str>, note: Option<&str>) -> String {
     let body = details_text(d, note);
     match who.map(str::trim).filter(|w| !w.is_empty()) {
-        Some(who) => format!("Call with {who}\n{body}"),
+        Some(who) => say!("Call with {who}\n{body}", "{who} ile arama\n{body}"),
         None => body,
     }
 }
 
 /// Shown on the Notes page when there are no notes at all.
-pub const EMPTY_TEXT: &str = "No call notes yet. Add one from a call's details.";
+pub fn empty_text() -> &'static str {
+    pick(
+        "No call notes yet. Add one from a call's details.",
+        "Henüz arama notu yok. Bir aramanın ayrıntılarından ekleyin.",
+    )
+}
+
 /// Shown when a search matches no note.
-pub const NO_MATCH_TEXT: &str = "No notes match your search";
+pub fn no_match_text() -> &'static str {
+    pick("No notes match your search", "Aramanızla eşleşen not yok")
+}
 
 /// "Thu 5 Nov 2026, 14:32" in the phone's clock and date style (the same text
 /// as [`CallDetails::when`]).
@@ -771,7 +781,7 @@ mod tests {
             when_line(0, LocaleTime::default()),
             when_text(0, LocaleTime::default())
         );
-        assert!(EMPTY_TEXT.starts_with("No call notes yet."));
+        assert!(empty_text().starts_with("No call notes yet."));
     }
 
     #[test]
@@ -851,5 +861,38 @@ Anna Smith, Thu 5 Nov 2026, 14:32\nBring the invoice\nand the key\n\n\
             notes_csv_file_name(1_794_007_800_000, 0),
             "rosty-call-notes-2026-11-06.csv"
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let when = |order| when_line(T, locale(false, order));
+            assert_eq!(when(DateOrder::DayMonthYear), "21 Eyl 2026 Pzt, 14:13");
+            assert_eq!(when(DateOrder::MonthDayYear), "Eyl 21, 2026 Pzt, 14:13");
+            assert_eq!(when(DateOrder::YearMonthDay), "2026-09-21 Pzt, 14:13");
+            let d = details(
+                &line(CallType::Outgoing, false, 125),
+                "0532",
+                None,
+                locale(false, DateOrder::DayMonthYear),
+            );
+            assert_eq!(
+                share_text(&d, Some("Ayşe"), Some("Geri ara")),
+                format!(
+                    "Ayşe ile arama\nNumara: 0532\nZaman: {}\nTür: Giden arama\nSüre: 2:05\nHat: Cep\nNot: Geri ara",
+                    d.when
+                )
+            );
+            assert_eq!(
+                empty_text(),
+                "Henüz arama notu yok. Bir aramanın ayrıntılarından ekleyin."
+            );
+            assert_eq!(no_match_text(), "Aramanızla eşleşen not yok");
+            assert!(
+                sample()
+                    .to_csv(names, 0)
+                    .starts_with("date,time,name,number,note\r\n")
+            );
+        });
     }
 }

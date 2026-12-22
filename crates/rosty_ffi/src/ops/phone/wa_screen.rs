@@ -139,7 +139,7 @@ fn screen(req: ScreenReq) -> Result<ScreenAns, FfiError> {
             add_call: screen.enabled(WaControl::AddCall),
             end: screen.enabled(WaControl::End),
         },
-        note: wa_call::UNAVAILABLE_NOTE,
+        note: wa_call::unavailable_note(),
     })
 }
 

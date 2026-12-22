@@ -4,6 +4,8 @@
 //! answer. Digit `1` is voicemail, `0` is reserved for `+` (see
 //! [`crate::dial::long_press_zero`]), and `2..=9` are owner-assigned.
 
+use crate::lang::pick;
+use crate::say;
 use std::collections::BTreeMap;
 
 use crate::avatar;
@@ -143,8 +145,12 @@ pub fn badges(map: &BTreeMap<u8, SpeedDialEntry>) -> [Option<(String, Option<usi
 /// Pill text after assigning `digit`.
 pub fn assigned_text(digit: u8, name: &str, previous: Option<&SpeedDialEntry>) -> String {
     match previous {
-        Some(prev) => format!("Speed dial {digit}: {name} (was {})", prev.name),
-        None => format!("Speed dial {digit}: {name}"),
+        Some(prev) => say!(
+            "Speed dial {digit}: {name} (was {})",
+            "Hızlı arama {digit}: {name} (önceki: {})",
+            prev.name
+        ),
+        None => say!("Speed dial {digit}: {name}", "Hızlı arama {digit}: {name}"),
     }
 }
 
@@ -167,7 +173,7 @@ pub fn list_text(map: &BTreeMap<u8, SpeedDialEntry>) -> String {
     if lines.is_empty() {
         return String::new();
     }
-    format!("Speed dial\n{}", lines.join("\n"))
+    say!("Speed dial\n{}", "Hızlı arama\n{}", lines.join("\n"))
 }
 
 /// Removes every assignment (digit 1 is voicemail and never stored) and
@@ -179,14 +185,26 @@ pub fn clear_all(map: &mut BTreeMap<u8, SpeedDialEntry>) -> BTreeMap<u8, SpeedDi
 /// The confirm sheet of Clear all: title and body for `count` assigned keys.
 pub fn clear_all_confirm(count: usize) -> (&'static str, String) {
     let body = match count {
-        1 => "1 number will be removed from keys 2-9.".to_owned(),
-        n => format!("{n} numbers will be removed from keys 2-9."),
+        1 => pick(
+            "1 number will be removed from keys 2-9.",
+            "2-9 tuşlarından 1 numara kaldırılacak.",
+        )
+        .to_owned(),
+        n => say!(
+            "{n} numbers will be removed from keys 2-9.",
+            "2-9 tuşlarından {n} numara kaldırılacak."
+        ),
     };
-    ("Clear speed dial?", body)
+    (
+        pick("Clear speed dial?", "Hızlı arama temizlensin mi?"),
+        body,
+    )
 }
 
 /// The pill after Clear all.
-pub const CLEARED_TEXT: &str = "Speed dial cleared";
+pub fn cleared_text() -> &'static str {
+    pick("Speed dial cleared", "Hızlı arama temizlendi")
+}
 
 #[cfg(test)]
 mod tests {
@@ -228,7 +246,7 @@ mod tests {
             clear_all_confirm(3).1,
             "3 numbers will be removed from keys 2-9."
         );
-        assert_eq!(CLEARED_TEXT, "Speed dial cleared");
+        assert_eq!(cleared_text(), "Speed dial cleared");
     }
 
     #[test]
@@ -396,5 +414,36 @@ mod tests {
             assigned_text(5, "Ana", Some(&prev)),
             "Speed dial 5: Ana (was Bob)"
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let old = SpeedDialEntry {
+                name: "Ali".into(),
+                ..entry("0532 111 22 33")
+            };
+            assert_eq!(assigned_text(2, "Ayşe", None), "Hızlı arama 2: Ayşe");
+            assert_eq!(
+                assigned_text(2, "Ayşe", Some(&old)),
+                "Hızlı arama 2: Ayşe (önceki: Ali)"
+            );
+            assert_eq!(
+                list_text(&BTreeMap::from([(2, old)])),
+                "Hızlı arama\n2  Ali  0532 111 22 33"
+            );
+            assert_eq!(
+                clear_all_confirm(1),
+                (
+                    "Hızlı arama temizlensin mi?",
+                    "2-9 tuşlarından 1 numara kaldırılacak.".to_owned()
+                )
+            );
+            assert_eq!(
+                clear_all_confirm(3).1,
+                "2-9 tuşlarından 3 numara kaldırılacak."
+            );
+            assert_eq!(cleared_text(), "Hızlı arama temizlendi");
+        });
     }
 }
