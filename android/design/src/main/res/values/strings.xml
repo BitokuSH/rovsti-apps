@@ -13,6 +13,7 @@
     <string name="design_more">More</string>
     <string name="design_selected">Selected</string>
     <string name="design_index">Index</string>
+    <string name="design_index_top">Top</string>
     <string name="design_qr_code">QR code</string>
     <string name="design_tap_again">Tap again to confirm</string>
     <string name="design_sheet_handle">Sheet handle</string>

@@ -51,6 +51,7 @@ import dev.rosty.design.theme.Sizes
 import dev.rosty.design.theme.Spacing
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * One toolbar button. [label] is its accessibility name; [id] becomes the test tag `toolbar-<id>`. With a [menu] the tap
@@ -182,7 +183,8 @@ fun ToolbarTextButton(
  * The buttons at the trailing edge of a title bar: at most [MaxToolbarActions] of [actions] in one capsule and, when
  * there is an overflow, a second capsule with the ellipsis button. The overflow exists when more actions are given than
  * fit, or when [onOverflow] is set. Tapping the ellipsis calls [onOverflow] with the button's bounds in the window (the
- * anchor of the menu) and the actions that did not fit.
+ * anchor of the menu) and the actions that did not fit; without an [onOverflow] it opens a menu of those actions. One
+ * action too many is shown as a third button instead.
  */
 @Composable
 fun Toolbar(
@@ -190,8 +192,10 @@ fun Toolbar(
     modifier: Modifier = Modifier,
     onOverflow: ((anchor: Rect, hidden: ImmutableList<ToolbarAction>) -> Unit)? = null,
 ) {
-    val shown = remember(actions) { actions.take(MaxToolbarActions) }
-    val hidden = remember(actions) { persistentListOf<ToolbarAction>().addAll(actions.drop(MaxToolbarActions)) }
+    // An ellipsis for a single action would take more room than the action itself, so that one is just shown.
+    val fits = if (onOverflow == null && actions.size == MaxToolbarActions + 1) actions.size else MaxToolbarActions
+    val shown = remember(actions, fits) { actions.take(fits) }
+    val hidden = remember(actions, fits) { persistentListOf<ToolbarAction>().addAll(actions.drop(fits)) }
     val hasOverflow = hidden.isNotEmpty() || onOverflow != null
     if (shown.isEmpty() && !hasOverflow) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -224,11 +228,18 @@ fun Toolbar(
         if (shown.isNotEmpty() && hasOverflow) ToolbarSpacer()
         if (hasOverflow) {
             var anchor by remember { mutableStateOf(Rect.Zero) }
+            val overlays = LocalOverlayOrNull.current
             ToolbarCapsule {
                 ToolbarButton(
                     icon = RostyIcons.Ellipsis,
                     label = stringResource(R.string.design_more),
-                    onClick = { onOverflow?.invoke(anchor, hidden) },
+                    onClick = {
+                        if (onOverflow != null) {
+                            onOverflow(anchor, hidden)
+                        } else {
+                            overlays?.present(ButtonMenuEntry(anchor, overflowMenu(hidden)))
+                        }
+                    },
                     modifier =
                         Modifier
                             .testTag("toolbar-overflow")
@@ -237,4 +248,19 @@ fun Toolbar(
             }
         }
     }
+}
+
+/** The actions that did not fit as menu rows; an action with a menu of its own adds that menu's rows as a group. */
+private fun overflowMenu(hidden: ImmutableList<ToolbarAction>): ImmutableList<MenuItem> {
+    val rows = mutableListOf<MenuItem>()
+    for (action in hidden) {
+        val menu = action.menu
+        if (menu == null) {
+            rows += MenuItem.Action(action.label, action.icon, onClick = action.onClick)
+        } else {
+            if (rows.isNotEmpty()) rows += MenuItem.Separator
+            rows += menu
+        }
+    }
+    return rows.toImmutableList()
 }

@@ -261,6 +261,7 @@ internal fun HostedContacts(
     harness: PeopleHarness,
     initialQuery: String = "",
     setup: SetupUiState = SetupUiState(),
+    onSettings: () -> Unit = {},
 ) {
     val navigator = remember { TabNavigator(PhoneTabs, PhoneRoots).also { it.select(ContactsTab as Tab) } }
     val tabs =
@@ -273,7 +274,7 @@ internal fun HostedContacts(
         )
     harness.listState = rememberLazyListState()
     harness.searchState = rememberTextFieldState(initialQuery)
-    val links = remember(harness) { RootLinks(openSettings = {}, openSetup = {}) }
+    val links = remember(harness) { RootLinks(openSettings = onSettings, openSetup = {}) }
     RostyShell(
         navigator = navigator,
         tabs = tabs,

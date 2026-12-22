@@ -102,6 +102,7 @@ class ContactsManifestTest {
         assertEquals(true, main.exported)
         assertEquals("singleTop", main.launchMode)
         assertEquals("adjustResize", main.attributes["windowSoftInputMode"])
+        assertEquals("portrait", main.attributes["screenOrientation"])
         assertEquals(3, main.filters.size)
 
         val launcher = main.filters.single { "android.intent.action.MAIN" in it.actions }

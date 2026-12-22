@@ -1,6 +1,7 @@
 package dev.rosty.shell
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -81,6 +82,10 @@ abstract class RostyShellActivity<R : Any> : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // The manifests lock every activity to portrait, so a phone never opens sideways. A tablet may turn.
+        if (resources.configuration.smallestScreenWidthDp >= TABLET_WIDTH_DP) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         window.preferHighestRefreshRate(display)
         container.haptics.attach(window.decorView)
         container.vaultPromptHost.attach(this)
@@ -172,5 +177,8 @@ abstract class RostyShellActivity<R : Any> : FragmentActivity() {
 
     private companion object {
         const val STATE_NAV = "rosty.shell.nav"
+
+        /** Android's own line between phones and larger screens. */
+        const val TABLET_WIDTH_DP = 600
     }
 }

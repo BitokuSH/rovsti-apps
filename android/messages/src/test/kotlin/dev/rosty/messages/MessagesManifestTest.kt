@@ -64,6 +64,7 @@ class MessagesManifestTest {
         assertEquals(true, main.exported)
         assertEquals("singleTop", main.launchMode)
         assertEquals("adjustResize", main.attributes["windowSoftInputMode"])
+        assertEquals("portrait", main.attributes["screenOrientation"])
         assertEquals(gpui.component(".MainActivity").attributes["configChanges"], main.attributes["configChanges"])
         assertEquals(gpui.component(".MainActivity").filters.toSet(), main.filters.toSet() - sharesOf(main))
         // E6-WA R3: several photos or videos shared at once (to a WhatsApp chat's send preview).

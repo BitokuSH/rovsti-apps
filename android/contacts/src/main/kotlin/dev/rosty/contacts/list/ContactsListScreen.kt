@@ -179,6 +179,16 @@ fun ContactsListScreen(
             actions = actions,
             modifier = Modifier.testTag("contacts-list-page"),
             actionsContent = select?.let { { SelectTitleButtons(it, dispatch) } },
+            floating = {
+                if (railShown) {
+                    ListScrollRail(
+                        lazyListState = listState,
+                        itemCount = state.scrubItems,
+                        sectionIndexMap = state.sectionIndex,
+                        sections = state.scrubberLetters,
+                    )
+                }
+            },
         ) {
             item(key = "search", contentType = "search") {
                 SearchField(
@@ -200,14 +210,6 @@ fun ContactsListScreen(
                 ListPhase.NoPermission -> item(key = "gate", contentType = "gate") { gate?.invoke() }
                 ListPhase.Ready -> readyItems(state, endInset, overlays, dispatch, onPick)
             }
-        }
-        if (railShown) {
-            ListScrollRail(
-                lazyListState = listState,
-                itemCount = state.scrubItems,
-                sectionIndexMap = state.sectionIndex,
-                sections = state.scrubberLetters,
-            )
         }
     }
 }

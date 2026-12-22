@@ -5,6 +5,7 @@ package dev.rosty.design.chrome
 
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -91,6 +92,8 @@ fun LargeTitleScaffold(
     // Replaces the icon [actions] with custom content (text capsules such as Cancel / Select All); it is measured the
     // same way, so the large title keeps clear of it.
     actionsContent: (@Composable () -> Unit)? = null,
+    // Drawn over the list with the page's backdrop, so its glass shows the rows under it (the alphabet rail).
+    floating: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     // A pushed page without its own button takes the host's, so the title block makes room for it.
@@ -166,6 +169,7 @@ fun LargeTitleScaffold(
                     onHeight = { titleHeightPx[0] = it },
                 )
             },
+            floating = floating,
             content = content,
         )
     }

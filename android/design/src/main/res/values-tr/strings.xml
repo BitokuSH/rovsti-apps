@@ -13,6 +13,7 @@
     <string name="design_more">Daha Fazla</string>
     <string name="design_selected">Seçili</string>
     <string name="design_index">Dizin</string>
+    <string name="design_index_top">En üst</string>
     <string name="design_qr_code">QR kodu</string>
     <string name="design_tap_again">Onaylamak için yeniden dokunun</string>
     <string name="design_sheet_handle">Sayfa tutamacı</string>

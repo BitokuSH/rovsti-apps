@@ -84,4 +84,20 @@ class AlphabetScrollBarTest {
     fun `an empty list produces no stops`() {
         assertTrue(buildProportionalSectionIndex(itemCount = 0, stops = 27).isEmpty())
     }
+
+    @Test
+    fun `the letter under the finger swells most and far letters not at all`() {
+        assertEquals(1f, letterSwell(0f), 0f)
+        assertEquals(letterSwell(1f), letterSwell(-1f), 0f)
+        assertTrue(letterSwell(1f) > letterSwell(2f))
+        assertEquals(0f, letterSwell(6f), 0.001f)
+    }
+
+    @Test
+    fun `the drop stretches with its speed up to a limit`() {
+        assertEquals(0f, dropStretch(0f), 0f)
+        assertEquals(dropStretch(600f), dropStretch(-600f), 0f)
+        assertTrue(dropStretch(1200f) > dropStretch(600f))
+        assertEquals(dropStretch(5_000f), dropStretch(50_000f), 0f)
+    }
 }

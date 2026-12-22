@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.rosty.design.list.AlphabetRailTags
 import dev.rosty.design.overlay.Detent
 import dev.rosty.design.overlay.SheetEntry
 import dev.rosty.design.theme.RostyText
@@ -111,6 +112,23 @@ class E55ShotTest : ShotTest() {
             composeFrame(dark = dark) { HostedContacts(h) }
             advance(1200)
             capture("e5.5-contacts-tab", dark)
+        }
+    }
+
+    /** A finger on the index: the track and the drop are glass over the page's own rows. */
+    @Test fun contactsScrubbing() {
+        for (dark in listOf(false, true)) {
+            composeFrame(dark = dark) { HostedContacts(PeopleHarness(PeopleUiSample.ui())) }
+            advance(400)
+            val rail = compose.onNodeWithTag(AlphabetRailTags.Rail, useUnmergedTree = true)
+            rail.performTouchInput {
+                down(Offset(centerX, height * 0.2f))
+                moveTo(Offset(centerX, height * 0.4f))
+            }
+            advance(500)
+            capture("e5.5-contacts-scrubbing", dark)
+            rail.performTouchInput { up() }
+            advance(400)
         }
     }
 

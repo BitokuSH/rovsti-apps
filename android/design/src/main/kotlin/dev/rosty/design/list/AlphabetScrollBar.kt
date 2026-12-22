@@ -8,18 +8,20 @@
  * keys and its grid overloads are gone); the haptic goes through `LocalRostyHaptics`. Added: the letter bubble follows the
  * finger (Convx centres it on the rail); TalkBack adjustable semantics (`setProgress`, `stateDescription` = the letter)
  * instead of `clearAndSetSemantics {}`; `ListScrollRail` hides the rail while the keyboard is up and keeps it above
- * `LocalContentInsets.bottom` (the floating tab bar) instead of Convx's player-aware insets.
+ * `LocalContentInsets.bottom` (the floating tab bar) instead of Convx's player-aware insets. The track and the bubble are
+ * liquid glass instead of Convx's opaque fill and accent disc: the bubble is a drop that springs after the finger and
+ * stretches with its speed, and the letters around the finger swell.
  */
 
 package dev.rosty.design.list
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
@@ -42,7 +45,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +58,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -74,8 +82,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rosty.design.R
 import dev.rosty.design.chrome.LocalContentInsets
+import dev.rosty.design.glass.GlassPreset
+import dev.rosty.design.glass.rostyGlass
 import dev.rosty.design.haptics.LocalRostyHaptics
-import dev.rosty.design.shapes.ContinuousRoundedRectangle
+import dev.rosty.design.motion.LocalReduceMotion
+import dev.rosty.design.motion.RostyMotion
+import dev.rosty.design.motion.bounceless
 import dev.rosty.design.theme.RostyText
 import dev.rosty.design.theme.RostyTheme
 import dev.rosty.design.theme.Spacing
@@ -85,6 +97,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /** Digits bucket first, then A-Z, then everything non-Latin under a single tail bucket. */
@@ -115,8 +129,28 @@ private val BubbleSize = 64.dp
 /** Rail slot that jumps to index 0 rather than to a section. Drawn above the first letter. */
 private const val ScrollTopSection = '↑'
 
-/** What a screen reader says for the top slot instead of the arrow glyph. */
-private const val ScrollTopSpoken = "Top"
+/** Space between the glass track and the edge of the screen. */
+private val TrackEdgeGap = 2.dp
+
+/** The track grows from this width as it appears. */
+private const val TrackRestScale = 0.6f
+
+/** Below this much of the track showing, the drop appears at the finger instead of travelling there. */
+private const val DropSnapBelow = 0.05f
+
+/** How much the letter under the finger grows, and how many letters the swell reaches (a bell curve). */
+private const val LetterSwell = 0.45f
+private const val SwellReach = 1.6f
+
+/** The drop's stretch: full at this speed (dp/s), and by this much. */
+private const val StretchFullSpeed = 2400f
+private const val StretchMax = 0.18f
+
+/** 1 for the letter under the finger, falling off to 0 over the letters around it. */
+internal fun letterSwell(distance: Float): Float = exp(-(distance * distance) / (SwellReach * SwellReach))
+
+/** How far the drop is stretched along its travel, 0..[StretchMax], at [speed] dp/s. */
+internal fun dropStretch(speed: Float): Float = StretchMax * (abs(speed) / StretchFullSpeed).coerceAtMost(1f)
 
 /** Tags for tests. */
 object AlphabetRailTags {
@@ -220,6 +254,7 @@ fun AlphabetScrollBar(
     }
 
     val indexLabel = stringResource(R.string.design_index)
+    val topLabel = stringResource(R.string.design_index_top)
     BoxWithConstraints(modifier = modifier) {
         if (railItems.isEmpty() || maxHeight <= 0.dp) return@BoxWithConstraints
 
@@ -230,10 +265,28 @@ fun AlphabetScrollBar(
         val cellSize = railHeight / railItems.size.toFloat()
         val cellHeightPx = with(LocalDensity.current) { cellSize.toPx() }
         val railHeightPx = with(LocalDensity.current) { railHeight.toPx() }
-        val trackAlpha by animateFloatAsState(
-            targetValue = if (indicatorVisible) 0.9f else 0f,
-            label = "railTrackAlpha",
-        )
+        val reduceMotion = LocalReduceMotion.current
+        // 0 at rest, 1 while a finger scrubs: the glass track and the swell of the letters.
+        val scrub =
+            animateFloatAsState(
+                targetValue = if (indicatorVisible) 1f else 0f,
+                animationSpec = RostyMotion.appear(0.001f).bounceless(reduceMotion),
+                label = "railScrub",
+            )
+        val trackShown by remember(scrub) { derivedStateOf { scrub.value > 0f } }
+        // The drop's place: it jumps to the finger when it appears and springs after it from then on.
+        val dropCell = remember { Animatable(0f) }
+        LaunchedEffect(indicatorVisible, indicatorIndex, reduceMotion) {
+            if (!indicatorVisible) return@LaunchedEffect
+            if (scrub.value <= DropSnapBelow) {
+                dropCell.snapTo(indicatorIndex.toFloat())
+            } else {
+                dropCell.animateTo(
+                    indicatorIndex.toFloat(),
+                    RostyMotion.press(0.001f).bounceless(reduceMotion),
+                )
+            }
+        }
         val lastIndex = railItems.lastIndex
 
         Row(
@@ -250,85 +303,107 @@ fun AlphabetScrollBar(
                 // Rosty: the bubble sits level with the finger. The Row centres it, so the offset is the distance
                 // from the rail's centre to the centre of the selected cell, kept inside the rail.
                 offsetY = {
-                    val centre = (indicatorIndex + 0.5f) * cellHeightPx
+                    val centre = (dropCell.value + 0.5f) * cellHeightPx
                     val half = BubbleSize.toPx() / 2f
                     val clamped = centre.coerceIn(half, (railHeightPx - half).coerceAtLeast(half))
                     (clamped - railHeightPx / 2f).roundToInt()
                 },
+                stretch = {
+                    // The velocity is not state; the value is, and both change on the same frames.
+                    dropCell.value
+                    if (reduceMotion) 0f else dropStretch(dropCell.velocity * cellHeightPx / density)
+                },
             )
             Spacer(modifier = Modifier.width(BubbleGap))
-            Column(
-                modifier =
-                    Modifier
-                        .width(RailWidth)
-                        .height(railHeight)
-                        .testTag(AlphabetRailTags.Rail)
-                        // A track, not bare floating letters: it reads as a control, and it
-                        // only appears while a scrub is in progress so a resting list stays
-                        // clean.
-                        .background(
-                            color = RostyTheme.colors.fillSecondary.copy(alpha = trackAlpha),
-                            shape = ContinuousRoundedRectangle(RailWidth / 2),
-                        )
-                        // Rosty: one adjustable control instead of Convx's empty semantics. Announcing every letter
-                        // would bury the list in the accessibility tree; swiping up/down changes the letter.
-                        .semantics {
-                            contentDescription = indexLabel
-                            val spoken = railItems[spokenIndex.coerceIn(0, lastIndex)]
-                            stateDescription = if (spoken == ScrollTopSection) ScrollTopSpoken else labelOf(spoken)
-                            progressBarRangeInfo =
-                                ProgressBarRangeInfo(
-                                    current = spokenIndex.toFloat().coerceIn(0f, lastIndex.toFloat()),
-                                    range = 0f..lastIndex.toFloat().coerceAtLeast(1f),
-                                    steps = (lastIndex - 1).coerceAtLeast(0),
-                                )
-                            setProgress { value ->
-                                updateSelection(value.roundToInt().coerceIn(0, lastIndex))
-                                // No finger is down, so the bubble does not linger.
-                                clearSelection()
-                                true
-                            }
-                        }.pointerInput(railItems, cellHeightPx, sectionIndexMap) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                down.consume()
-                                var dragged = false
-                                updateSelection((down.position.y / cellHeightPx).toInt())
-                                try {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change =
-                                            event.changes.firstOrNull { it.id == down.id }
-                                                ?: break
-                                        if (!change.pressed) break
-                                        change.consume()
-                                        if (!dragged &&
-                                            (change.position - down.position).getDistance() >= touchSlop
-                                        ) {
-                                            dragged = true
-                                        }
-                                        if (dragged) {
-                                            updateSelection(
-                                                (change.position.y / cellHeightPx)
-                                                    .toInt()
-                                                    .coerceIn(0, railItems.lastIndex),
-                                            )
-                                        }
-                                    }
-                                } finally {
-                                    clearSelection()
-                                }
-                            }
-                        },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                railItems.forEach { section ->
-                    AlphabetCell(
-                        section = labelOf(section),
-                        selected = selectedSection == section,
-                        size = cellSize,
+            Box(Modifier.width(RailWidth).height(railHeight)) {
+                // A track, not bare floating letters: it reads as a control, and it only appears while a scrub is in
+                // progress so a resting list stays clean (and pays for no glass).
+                if (trackShown) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .padding(end = TrackEdgeGap)
+                            .graphicsLayer {
+                                alpha = scrub.value
+                                scaleX = TrackRestScale + (1f - TrackRestScale) * scrub.value
+                                transformOrigin = TransformOrigin(1f, 0.5f)
+                            }.rostyGlass(
+                                GlassPreset.Bar,
+                                RoundedCornerShape(RailWidth / 2),
+                                "alphabet-rail",
+                                // As tall as the list: its shadow would grey a whole strip of rows.
+                                outerShadow = false,
+                            ),
                     )
+                }
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag(AlphabetRailTags.Rail)
+                            // Rosty: one adjustable control instead of Convx's empty semantics. Announcing every letter
+                            // would bury the list in the accessibility tree; swiping up/down changes the letter.
+                            .semantics {
+                                contentDescription = indexLabel
+                                val spoken = railItems[spokenIndex.coerceIn(0, lastIndex)]
+                                stateDescription = if (spoken == ScrollTopSection) topLabel else labelOf(spoken)
+                                progressBarRangeInfo =
+                                    ProgressBarRangeInfo(
+                                        current = spokenIndex.toFloat().coerceIn(0f, lastIndex.toFloat()),
+                                        range = 0f..lastIndex.toFloat().coerceAtLeast(1f),
+                                        steps = (lastIndex - 1).coerceAtLeast(0),
+                                    )
+                                setProgress { value ->
+                                    updateSelection(value.roundToInt().coerceIn(0, lastIndex))
+                                    // No finger is down, so the bubble does not linger.
+                                    clearSelection()
+                                    true
+                                }
+                            }.pointerInput(railItems, cellHeightPx, sectionIndexMap) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    down.consume()
+                                    var dragged = false
+                                    updateSelection((down.position.y / cellHeightPx).toInt())
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change =
+                                                event.changes.firstOrNull { it.id == down.id }
+                                                    ?: break
+                                            if (!change.pressed) break
+                                            change.consume()
+                                            if (!dragged &&
+                                                (change.position - down.position).getDistance() >= touchSlop
+                                            ) {
+                                                dragged = true
+                                            }
+                                            if (dragged) {
+                                                updateSelection(
+                                                    (change.position.y / cellHeightPx)
+                                                        .toInt()
+                                                        .coerceIn(0, railItems.lastIndex),
+                                                )
+                                            }
+                                        }
+                                    } finally {
+                                        clearSelection()
+                                    }
+                                }
+                            },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    railItems.forEachIndexed { index, section ->
+                        AlphabetCell(
+                            section = labelOf(section),
+                            selected = selectedSection == section,
+                            size = cellSize,
+                            swell = {
+                                if (reduceMotion) 0f else scrub.value * letterSwell(index - dropCell.value)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -510,6 +585,7 @@ private fun AlphabetIndicator(
     section: String?,
     visible: Boolean,
     offsetY: Density.() -> Int,
+    stretch: Density.() -> Float,
 ) {
     AnimatedVisibility(
         visible = visible && section != null,
@@ -522,16 +598,18 @@ private fun AlphabetIndicator(
                 Modifier
                     .size(BubbleSize)
                     .testTag(AlphabetRailTags.Bubble)
-                    .background(
-                        color = RostyTheme.colors.accent.copy(alpha = 0.92f),
-                        shape = ContinuousRoundedRectangle(BubbleSize / 2),
-                    ),
+                    .graphicsLayer {
+                        // Longer along the way, thinner across it: the drop keeps its volume.
+                        val s = stretch()
+                        scaleY = 1f + s
+                        scaleX = 1f / (1f + s)
+                    }.rostyGlass(GlassPreset.Button, RoundedCornerShape(BubbleSize / 2), "alphabet-bubble"),
             contentAlignment = Alignment.Center,
         ) {
             RostyText(
                 text = section.orEmpty(),
-                style = RostyTheme.type.title2,
-                color = RostyTheme.colors.onAccent,
+                style = RostyTheme.type.title1.copy(fontWeight = FontWeight.Bold),
+                color = RostyTheme.colors.labelPrimary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
@@ -544,6 +622,8 @@ private fun AlphabetCell(
     section: String,
     selected: Boolean,
     size: Dp,
+    /** 0..1, how much the letter is swollen by the finger near it; read while drawing. */
+    swell: () -> Float,
 ) {
     // The rail always spans the full available height, so on a short window the cells
     // get small rather than the rail getting shorter. Type steps down to match.
@@ -560,7 +640,12 @@ private fun AlphabetCell(
         modifier =
             Modifier
                 .height(size)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val scale = 1f + LetterSwell * swell()
+                    scaleX = scale
+                    scaleY = scale
+                },
         contentAlignment = Alignment.Center,
     ) {
         RostyText(
@@ -571,7 +656,7 @@ private fun AlphabetCell(
                     lineHeight = fontSize,
                     fontWeight = FontWeight.SemiBold,
                 ),
-            color = if (selected) RostyTheme.colors.labelPrimary else RostyTheme.colors.labelSecondary,
+            color = if (selected) RostyTheme.colors.accent else RostyTheme.colors.labelSecondary,
             textAlign = TextAlign.Center,
             maxLines = 1,
         )

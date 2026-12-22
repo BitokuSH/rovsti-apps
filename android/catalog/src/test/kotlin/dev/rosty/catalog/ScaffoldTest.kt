@@ -2,21 +2,26 @@ package dev.rosty.catalog
 
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import dev.rosty.design.chrome.ToolbarAction
 import dev.rosty.design.chrome.inlineTitleAlpha
 import dev.rosty.design.chrome.largeTitleAlpha
 import dev.rosty.design.icons.RostyIcons
+import dev.rosty.design.overlay.OverlayController
+import dev.rosty.design.overlay.OverlayHost
 import dev.rosty.testing.ShotTest
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -92,6 +97,43 @@ class ScaffoldTest : ShotTest() {
         assertEquals(listOf("trash"), hidden)
         assertTrue("overflow anchor $anchor must have an area", anchor.width > 0f && anchor.height > 0f)
         assertEquals(compose.onNodeWithTag("toolbar-overflow").bounds.width, anchor.width, 1f)
+    }
+
+    /** Without an [onOverflow] of the page the ellipsis opens a menu itself; it is never a dead button. */
+    @Test
+    fun theEllipsisOpensAMenuOfTheHiddenActionsByItself() {
+        val clicked = mutableListOf<String>()
+        val fourth = ToolbarAction("share", RostyIcons.Share, "Share") { clicked += "share" }
+        composeFrame {
+            OverlayHost(remember { OverlayController() }) {
+                dev.rosty.design.chrome.LargeTitleScaffold(
+                    title = "Title",
+                    state = LazyListState(),
+                    actions = (threeActions { clicked += it } + fourth).toImmutableList(),
+                ) {}
+            }
+        }
+        compose.onNodeWithTag("toolbar-overflow").performClick()
+        advance(800)
+        compose.onNodeWithText("Delete").assertIsDisplayed()
+        compose.onNodeWithText("Share").performClick()
+        advance(800)
+        assertEquals(listOf("share"), clicked)
+    }
+
+    @Test
+    fun oneActionTooManyIsShownInsteadOfAnEllipsis() {
+        val clicked = mutableListOf<String>()
+        composeFrame {
+            dev.rosty.design.chrome.LargeTitleScaffold(
+                title = "Title",
+                state = LazyListState(),
+                actions = threeActions { clicked += it },
+            ) {}
+        }
+        compose.onNodeWithTag("toolbar-overflow").assertDoesNotExist()
+        compose.onNodeWithTag("toolbar-trash").performClick()
+        assertEquals(listOf("trash"), clicked)
     }
 
     private fun firstLineCentre(title: SemanticsNodeInteraction): Float {

@@ -76,6 +76,7 @@ class PhoneManifestTest {
         assertEquals(true, main.exported)
         assertEquals("singleTop", main.launchMode)
         assertEquals(gpui.component(".MainActivity").attributes["configChanges"], main.attributes["configChanges"])
+        assertEquals("portrait", main.attributes["screenOrientation"])
         assertEquals(4, main.filters.size)
 
         val launcher = main.filters.single { "android.intent.action.MAIN" in it.actions }

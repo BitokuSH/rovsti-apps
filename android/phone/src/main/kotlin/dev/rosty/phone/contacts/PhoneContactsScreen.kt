@@ -104,7 +104,21 @@ fun PhoneContactsContent(
         }
     val endInset: Dp = if (ready && ui.showRail) ListScrollRailWidth else Dp(0f)
     Box(modifier.testTag(PhoneTags.root("contacts"))) {
-        LargeTitleScaffold(title = stringResource(R.string.tab_contacts), state = listState, actions = actions) {
+        LargeTitleScaffold(
+            title = stringResource(R.string.tab_contacts),
+            state = listState,
+            actions = actions,
+            floating = {
+                if (ready && ui.showRail) {
+                    ListScrollRail(
+                        lazyListState = listState,
+                        itemCount = ui.scrubItems,
+                        sectionIndexMap = ui.sectionIndex,
+                        sections = ui.letters,
+                    )
+                }
+            },
+        ) {
             if (ui.phase != PeoplePhase.Loading) {
                 item(key = "search", contentType = "search") {
                     SearchField(
@@ -127,14 +141,6 @@ fun PhoneContactsContent(
                 PeoplePhase.NoPermission -> item(key = "gate", contentType = "gate") { Gate(links) }
                 PeoplePhase.Ready -> readyItems(ui, endInset, openResult)
             }
-        }
-        if (ready && ui.showRail) {
-            ListScrollRail(
-                lazyListState = listState,
-                itemCount = ui.scrubItems,
-                sectionIndexMap = ui.sectionIndex,
-                sections = ui.letters,
-            )
         }
     }
 }

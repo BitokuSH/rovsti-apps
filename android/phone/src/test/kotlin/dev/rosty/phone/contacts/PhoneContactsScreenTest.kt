@@ -11,6 +11,7 @@ import dev.rosty.phone.PhoneTags
 import dev.rosty.phone.favorites.HostedContacts
 import dev.rosty.phone.favorites.PeopleHarness
 import dev.rosty.phone.favorites.PeopleUiSample
+import dev.rosty.phone.setup.SetupUiState
 import dev.rosty.testing.ShotTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +33,22 @@ class PhoneContactsScreenTest : ShotTest() {
         assertEquals(listOf(3L), h.opened)
         compose.onNodeWithTag("toolbar-add").performClick()
         assertEquals(1, h.created)
+    }
+
+    /** With the checklist open there is a third button; Settings once hid behind an ellipsis that did nothing. */
+    @Test fun settingsOpensWhileTheSetupIsNotFinished() {
+        var settings = 0
+        composeFrame {
+            HostedContacts(
+                PeopleHarness(PeopleUiSample.ui()),
+                setup = SetupUiState(loaded = true, complete = false),
+                onSettings = { settings++ },
+            )
+        }
+        advance(400)
+        compose.onNodeWithTag("toolbar-setup").assertIsDisplayed()
+        compose.onNodeWithTag("toolbar-settings").performClick()
+        assertEquals(1, settings)
     }
 
     @Test fun sectionsHaveOneHeaderEachAndTheRailShowsForALongList() {

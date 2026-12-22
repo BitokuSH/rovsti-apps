@@ -147,6 +147,8 @@ fun ScreenChromeBox(
     // Rosty: 0..1 collapse of a large title. While the large title is still on screen the strip under the bar must stay
     // sharp, so the fade blur and a firming page-colour scrim over the bar band follow it. Null = always fully blurred.
     collapse: (() -> Float)? = null,
+    // Rosty: floats over the content under the bar and samples it like the bar does (the alphabet rail's glass).
+    floating: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val settings = LocalGlassSettings.current
@@ -193,6 +195,8 @@ fun ScreenChromeBox(
                     BarScrim(pageColor, collapse, Modifier.align(Alignment.TopCenter))
                 }
             }
+
+            floating()
 
             FrostedTopBar(
                 onBack = resolvedBack,
@@ -442,6 +446,7 @@ fun ScreenLazyPage(
     titleEndReserve: Dp = titleSideReserve,
     listModifier: Modifier = Modifier,
     largeTitle: @Composable () -> Unit = { ScreenLargeTitle(title) },
+    floating: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val chrome = rememberGlassScreenChrome(background = pageColor)
@@ -463,6 +468,7 @@ fun ScreenLazyPage(
         titleSideReserve = titleSideReserve,
         titleEndReserve = titleEndReserve,
         collapse = { lazyTitleProgress.value },
+        floating = floating,
     ) {
         LazyColumn(
             state = listState,
