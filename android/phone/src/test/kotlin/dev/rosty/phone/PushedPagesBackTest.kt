@@ -54,6 +54,8 @@ class PushedPagesBackTest : ShotTest() {
 
     private val about = AboutInfo("Rosty", "0.9.0", 42, "0.3.1", "Nov 9, 2026")
 
+    private val stopped = mutableStateOf(Playback())
+
     private val pages: List<Pair<PhoneRoute, @Composable () -> Unit>> =
         listOf(
             PhoneRoute.Settings to {},
@@ -65,7 +67,7 @@ class PushedPagesBackTest : ShotTest() {
             PhoneRoute.Backup to { BackupScreen({}, {}) },
             PhoneRoute.CallRecording to { RecordingSettingsScreen(RecordingSettingsUi(), NoRecordingSettings) },
             PhoneRoute.Recordings to {
-                RecordingsScreen(RecordingSample.list, mutableStateOf(Playback()), NoRecordingActions, {})
+                RecordingsScreen(RecordingSample.list, stopped, NoRecordingActions, {})
             },
             PhoneRoute.Appearance to { AppearancePage(Appearance.entries.first(), {}) },
             PhoneRoute.Haptics to { HapticsPage(HapticsLevel.entries.first(), {}) },

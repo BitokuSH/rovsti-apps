@@ -6,9 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +36,7 @@ class CallRecorderTest {
     private val foreground = FakeForeground()
     private val events = CopyOnWriteArrayList<RecordingEvent>()
     private var microphone = true
+    private var made: CallRecorder? = null
     private val store by lazy {
         RecordingStore(
             File(folder.root, "r"),
@@ -57,13 +60,16 @@ class CallRecorderTest {
             scope = scope,
             elapsed = { 7 },
         ).also { recorder ->
+            made = recorder
             scope.launch(start = CoroutineStart.UNDISPATCHED) { recorder.events.collect { events += it } }
             recorder.watch()
         }
 
+    /** Waits for the captures: they still write into [folder], which is deleted next. */
     @After fun tearDown() {
         calls.value = emptyList()
-        scope.cancel()
+        made?.let { recorder -> until { recorder.state.value.isEmpty() } }
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
     }
 
     private fun call(

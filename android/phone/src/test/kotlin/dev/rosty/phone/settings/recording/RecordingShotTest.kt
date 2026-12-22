@@ -50,6 +50,8 @@ class RecordingShotTest : ShotTest() {
     private val options =
         RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = CHANGE_THRESHOLD))
 
+    private val stopped = mutableStateOf(Playback())
+
     private val asked = mutableListOf<String>()
 
     private val actions =
@@ -125,12 +127,15 @@ class RecordingShotTest : ShotTest() {
         name: String,
         fontScale: Float = 1f,
         playback: Playback = RecordingSample.playing,
-    ) = snap(
-        name,
-        PhoneRoute.Recordings,
-        { RecordingsScreen(RecordingSample.list, mutableStateOf(playback), NoRecordingActions, {}) },
-        fontScale,
-    )
+    ) {
+        val state = mutableStateOf(playback)
+        snap(
+            name,
+            PhoneRoute.Recordings,
+            { RecordingsScreen(RecordingSample.list, state, NoRecordingActions, {}) },
+            fontScale,
+        )
+    }
 
     private fun showNotice(h: PhoneHarness) {
         compose.runOnUiThread { h.overlays.presentRecordingNotice(TITLE) { say("accept") } }
@@ -204,7 +209,7 @@ class RecordingShotTest : ShotTest() {
         snap(
             "recording-list-empty",
             PhoneRoute.Recordings,
-            { RecordingsScreen(persistentListOf(), mutableStateOf(Playback()), NoRecordingActions, {}) },
+            { RecordingsScreen(persistentListOf(), stopped, NoRecordingActions, {}) },
         )
 
     @Test fun aRecordingIsPlayedSharedAndDeletedByItsButtons() {
@@ -217,7 +222,7 @@ class RecordingShotTest : ShotTest() {
                 override fun delete(name: String) = say("delete $name")
             }
         composeFrame {
-            RecordingsScreen(RecordingSample.list, mutableStateOf(Playback()), spy, { say("all") })
+            RecordingsScreen(RecordingSample.list, stopped, spy, { say("all") })
         }
         advance(300)
         compose.onNodeWithTag(RecordingTags.play("call-1")).performClick()
