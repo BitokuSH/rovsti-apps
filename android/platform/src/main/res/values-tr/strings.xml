@@ -74,4 +74,20 @@
     <!-- Call recording (CallRecordingService): silent, names nobody. -->
     <string name="rec_notif_title">Arama kaydediliyor</string>
     <string name="rec_notif_text">Ses bu telefonda kalır</string>
+    <string name="notif_unknown">Bilinmiyor</string>
+    <string name="notif_reply">Yanıtla</string>
+    <string name="notif_copy_code">Kodu kopyala</string>
+    <string name="notif_mark_read">Okundu olarak işaretle</string>
+    <string name="notif_remind_hour">1 saat sonra hatırlat</string>
+    <string name="notif_you">Siz</string>
+    <string name="notif_you_line">Siz: %1$s</string>
+    <string name="notif_reminder_set">Hatırlatma ayarlandı</string>
+    <string name="notif_open_message">Mesajı açın</string>
+    <string name="notif_incoming_call">Gelen arama</string>
+    <string name="notif_decline">Reddet</string>
+    <string name="notif_answer">Yanıtla</string>
+    <string name="notif_photo">Fotoğraf</string>
+    <string name="notif_video">Video</string>
+    <string name="notif_audio">Ses</string>
+    <string name="notif_attachment">Ek</string>
 </resources>

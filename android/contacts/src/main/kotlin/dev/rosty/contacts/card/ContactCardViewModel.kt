@@ -1,5 +1,6 @@
 package dev.rosty.contacts.card
 
+import androidx.annotation.StringRes
 import dev.rosty.contacts.R
 import dev.rosty.contacts.cards.CardStudioSubject
 import dev.rosty.contacts.cards.eventMonthDay
@@ -1215,6 +1216,25 @@ internal fun relationTitle(relation: DraftRelation): UiText =
         }
 
         else -> {
-            UiText.Literal(relation.kind.name)
+            UiText.Res(relationWord(relation.kind))
         }
+    }
+
+/** What a kind of relation is called ("Mother"). */
+@StringRes
+internal fun relationWord(kind: RelationKind): Int =
+    when (kind) {
+        RelationKind.Spouse -> R.string.contacts_relation_spouse
+        RelationKind.Partner -> R.string.contacts_relation_partner
+        RelationKind.Child -> R.string.contacts_relation_child
+        RelationKind.Mother -> R.string.contacts_relation_mother
+        RelationKind.Father -> R.string.contacts_relation_father
+        RelationKind.Parent -> R.string.contacts_relation_parent
+        RelationKind.Brother -> R.string.contacts_relation_brother
+        RelationKind.Sister -> R.string.contacts_relation_sister
+        RelationKind.Relative -> R.string.contacts_relation_relative
+        RelationKind.Friend -> R.string.contacts_relation_friend
+        RelationKind.Manager -> R.string.contacts_relation_manager
+        RelationKind.Assistant -> R.string.contacts_relation_assistant
+        RelationKind.Custom -> R.string.contacts_custom
     }

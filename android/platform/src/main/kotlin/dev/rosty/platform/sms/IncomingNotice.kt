@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.BlockedNumberContract
 import android.provider.ContactsContract
 import android.telephony.SubscriptionManager
+import androidx.annotation.StringRes
+import dev.rosty.platform.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -95,12 +97,13 @@ object IncomingNotice {
     ): List<String> = unread.takeLast(max).ifEmpty { listOf(fallback) }
 
     /** The line shown for an MMS with no text. */
-    fun attachmentLine(contentTypes: List<String>): String =
+    @StringRes
+    fun attachmentLine(contentTypes: List<String>): Int =
         when {
-            contentTypes.any { it.startsWith("image/") } -> "Photo"
-            contentTypes.any { it.startsWith("video/") } -> "Video"
-            contentTypes.any { it.startsWith("audio/") } -> "Audio"
-            else -> "Attachment"
+            contentTypes.any { it.startsWith("image/") } -> R.string.notif_photo
+            contentTypes.any { it.startsWith("video/") } -> R.string.notif_video
+            contentTypes.any { it.startsWith("audio/") } -> R.string.notif_audio
+            else -> R.string.notif_attachment
         }
 
     /** Contact display name for [number] (`PhoneLookup`), or null when it is not a contact or access is denied. */

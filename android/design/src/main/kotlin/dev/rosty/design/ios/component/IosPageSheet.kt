@@ -137,7 +137,12 @@ class IosPageSheetEntry(
                                 .clickable(role = Role.Button, onClick = ::close)
                                 .testTag("page-sheet-close"),
                     ) {
-                        RostyIcon(RostyIcons.Xmark, contentDescription = "Close", size = 16.dp, tint = colors.label)
+                        RostyIcon(
+                            RostyIcons.Xmark,
+                            contentDescription = stringResource(R.string.design_close),
+                            size = 16.dp,
+                            tint = colors.label,
+                        )
                     }
                     IosText(
                         text = title,

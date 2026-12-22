@@ -293,8 +293,9 @@ class BlockedViewModel(
                 BlockedRowUi(
                     key = "n-${row.id}",
                     title = line?.title ?: row.numberRaw,
-                    // The core says "Blocked number" under a bare number; the row shows no second line then.
-                    subtitle = line?.subtitle?.takeIf { it != CORE_GENERIC && it != line.title },
+                    // Under a name the core puts the number, under a bare number only words ("Blocked number"); the row
+                    // shows no second line then.
+                    subtitle = line?.subtitle?.takeIf { text -> text.any(Char::isDigit) && text != line.title },
                     numbers = persistentListOf(row.numberRaw),
                 )
             }
@@ -560,8 +561,6 @@ class BlockedViewModel(
     }
 
     private companion object {
-        /** `blocklist.lines` says this under a number that has no contact. */
-        const val CORE_GENERIC = "Blocked number"
         const val CALLS_LIMIT = 50
         const val STOP_TIMEOUT_MS = 5_000L
     }

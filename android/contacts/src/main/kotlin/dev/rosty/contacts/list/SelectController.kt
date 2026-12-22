@@ -162,7 +162,7 @@ internal class SelectController(
             )?.value
                 ?: return
         if (answer.addresses.isEmpty()) {
-            val what = if (kind == "sms") "a number" else "an email"
+            val what = UiText.Res(if (kind == "sms") R.string.contacts_a_number else R.string.contacts_an_email)
             send(
                 ContactsListEffect.Toast(
                     answer.notice?.let { UiText.Literal(it) }

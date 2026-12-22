@@ -1,5 +1,6 @@
 //! Request and response bodies of the gateway HTTP API.
 
+use rosty_core::lang::pick;
 use rosty_core::{Message, MessageDirection, PhoneNumber, PhoneNumberError, ThreadId};
 
 /// Route templates shared by the server (axum) and the client. `{name}`
@@ -727,11 +728,11 @@ pub fn is_lid_jid(jid: &str) -> bool {
 
 fn media_label(kind: MediaKind) -> &'static str {
     match kind {
-        MediaKind::Image => "[Photo]",
-        MediaKind::Video => "[Video]",
-        MediaKind::Audio => "[Voice message]",
-        MediaKind::Document => "[Document]",
-        MediaKind::Sticker => "[Sticker]",
+        MediaKind::Image => pick("[Photo]", "[Fotoğraf]"),
+        MediaKind::Video => pick("[Video]", "[Video]"),
+        MediaKind::Audio => pick("[Voice message]", "[Sesli mesaj]"),
+        MediaKind::Document => pick("[Document]", "[Belge]"),
+        MediaKind::Sticker => pick("[Sticker]", "[Çıkartma]"),
     }
 }
 
@@ -752,7 +753,9 @@ pub fn to_rosty(m: &WaMessage) -> Message {
             Some(c) if !c.is_empty() => format!("{} {c}", media_label(*kind)),
             _ => media_label(*kind).to_owned(),
         },
-        MessageBody::Unsupported => "[Unsupported message]".to_owned(),
+        MessageBody::Unsupported => {
+            pick("[Unsupported message]", "[Desteklenmeyen mesaj]").to_owned()
+        }
     };
     Message {
         thread: ThreadId::WhatsApp(m.chat.clone()),

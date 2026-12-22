@@ -2,6 +2,8 @@ package dev.rosty.messages.notify
 
 import android.content.Context
 import dev.rosty.core.model.wa.WaIds
+import dev.rosty.messages.inbox.ResourceInboxWords
+import dev.rosty.messages.wa.GatewayLabels
 import dev.rosty.platform.identity.CallerLookup
 import dev.rosty.platform.wa.OpenedPush
 import dev.rosty.platform.wa.push.PushContent
@@ -63,7 +65,11 @@ object WaPushNotices {
         now: Long,
     ): LockedChat {
         val fallback = context.getString(dev.rosty.messages.R.string.wa_locked_notice_title)
-        val text = content.text?.trim()?.takeIf { it.isNotEmpty() }
+        val text =
+            content.text
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { GatewayLabels.localized(it, ResourceInboxWords(context.resources)) }
         val group = content.group || WaIds.isGroup(chat)
         val title: String
         val line: String?

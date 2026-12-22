@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import dev.rosty.contacts.R
+import dev.rosty.contacts.card.relationWord
 import dev.rosty.contacts.photo.PhotoMenuActions
 import dev.rosty.contacts.photo.photoMenuItems
 import dev.rosty.core.model.contacts.ContactDraft
@@ -272,7 +273,7 @@ private fun ColumnScope.Form(
             RepeatSection(
                 EditorList.Numbers,
                 stringResource(R.string.contacts_phone),
-                "add phone",
+                stringResource(R.string.contacts_add_row_phone),
                 state,
                 onAction,
                 initialKeys,
@@ -281,7 +282,7 @@ private fun ColumnScope.Form(
             RepeatSection(
                 EditorList.Emails,
                 stringResource(R.string.contacts_email),
-                "add email",
+                stringResource(R.string.contacts_add_row_email),
                 state,
                 onAction,
                 initialKeys,
@@ -290,7 +291,7 @@ private fun ColumnScope.Form(
             RepeatSection(
                 EditorList.Addresses,
                 stringResource(R.string.contacts_address),
-                "add address",
+                stringResource(R.string.contacts_add_row_address),
                 state,
                 onAction,
                 initialKeys,
@@ -299,7 +300,7 @@ private fun ColumnScope.Form(
             RepeatSection(
                 EditorList.Events,
                 stringResource(R.string.contacts_dates),
-                "add date",
+                stringResource(R.string.contacts_add_row_date),
                 state,
                 onAction,
                 initialKeys,
@@ -308,7 +309,7 @@ private fun ColumnScope.Form(
             RepeatSection(
                 EditorList.Websites,
                 stringResource(R.string.contacts_websites),
-                "add website",
+                stringResource(R.string.contacts_add_row_website),
                 state,
                 onAction,
                 initialKeys,
@@ -317,7 +318,7 @@ private fun ColumnScope.Form(
             RepeatSection(
                 EditorList.Relations,
                 stringResource(R.string.contacts_related_people),
-                "add related person",
+                stringResource(R.string.contacts_add_row_related_person),
                 state,
                 onAction,
                 initialKeys,
@@ -763,7 +764,8 @@ private fun eventTitle(kind: EventKind) =
         EventKind.Other -> stringResource(R.string.contacts_other)
     }
 
-private fun relationTitle(kind: RelationKind) = kind.name
+@Composable
+private fun relationTitle(kind: RelationKind) = stringResource(relationWord(kind))
 
 private fun rowValue(
     d: ContactDraft,

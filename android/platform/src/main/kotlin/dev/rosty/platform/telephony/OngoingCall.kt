@@ -31,6 +31,7 @@ data class OngoingCall(
             calls: List<CallInfo>,
             focus: Focus,
             isEmergency: (String) -> Boolean = { false },
+            unknown: String = "Unknown",
             format: (String) -> String = { it },
         ): OngoingCall? {
             val call = calls.firstOrNull { it.id == focus.foreground } ?: return null
@@ -42,7 +43,7 @@ data class OngoingCall(
                         .trim()
                         .takeIf { it.isNotEmpty() }
                         ?.let { format(it).trim().ifEmpty { it } }
-                    ?: "Unknown"
+                    ?: unknown
             val count =
                 calls.count {
                     it.parentId == null &&

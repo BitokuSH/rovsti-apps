@@ -72,15 +72,13 @@ class TrashViewModel(
         val draft = entry.draft
         val gone = retention.coerceAtLeast(entry.daysLeft) - entry.daysLeft
         val ago: UiText =
-            if (entry.leftText == TODAY) {
+            if (gone == 0) {
                 UiText.Res(R.string.contacts_deleted_today)
             } else {
                 UiText.Plural(R.plurals.contacts_deleted_days_ago, gone)
             }
         val detail: UiText =
-            if (entry.leftText ==
-                TODAY
-            ) {
+            if (gone == 0) {
                 ago
             } else {
                 UiText.Res(R.string.contacts_trash_detail, listOf(ago, UiText.Literal(entry.leftText)))
@@ -148,10 +146,5 @@ class TrashViewModel(
             trash.empty()
             load()
         }
-    }
-
-    private companion object {
-        /** The Rust core's words for a trash entry deleted today; the row shows [R.string.contacts_deleted_today]. */
-        const val TODAY = "Deleted today"
     }
 }

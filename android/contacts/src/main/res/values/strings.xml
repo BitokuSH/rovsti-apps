@@ -567,4 +567,24 @@
     <string name="contacts_wa_not_on">Not on WhatsApp</string>
     <string name="contacts_wa_check_failed">Can\'t check WhatsApp right now</string>
     <string name="contacts_wa_needs_country_code">Add the country code to check WhatsApp</string>
+    <string name="contacts_add_row_phone">add phone</string>
+    <string name="contacts_add_row_email">add email</string>
+    <string name="contacts_add_row_address">add address</string>
+    <string name="contacts_add_row_date">add date</string>
+    <string name="contacts_add_row_website">add website</string>
+    <string name="contacts_add_row_related_person">add related person</string>
+    <string name="contacts_relation_spouse">Spouse</string>
+    <string name="contacts_relation_partner">Partner</string>
+    <string name="contacts_relation_child">Child</string>
+    <string name="contacts_relation_mother">Mother</string>
+    <string name="contacts_relation_father">Father</string>
+    <string name="contacts_relation_parent">Parent</string>
+    <string name="contacts_relation_brother">Brother</string>
+    <string name="contacts_relation_sister">Sister</string>
+    <string name="contacts_relation_relative">Relative</string>
+    <string name="contacts_relation_friend">Friend</string>
+    <string name="contacts_relation_manager">Manager</string>
+    <string name="contacts_relation_assistant">Assistant</string>
+    <string name="contacts_a_number">a number</string>
+    <string name="contacts_an_email">an email</string>
 </resources>

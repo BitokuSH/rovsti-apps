@@ -32,6 +32,7 @@ import dev.rosty.core.model.phone.WireCall
 import dev.rosty.design.time.RostyClock
 import dev.rosty.design.time.SystemRostyClock
 import dev.rosty.platform.PlatformEvents
+import dev.rosty.platform.R
 import dev.rosty.platform.calllog.BlockGuard
 import dev.rosty.platform.calllog.Blocklist
 import dev.rosty.platform.calllog.PrefsPrefixStore
@@ -1387,8 +1388,9 @@ object CallRegistry : CallsApi {
         updateKeyguardReceiver(calls.isNotEmpty())
         // The activity first: its lock-screen flags must be set before the full-screen intent fires.
         syncLiveCall(calls.isNotEmpty())
-        syncIncoming(IncomingCall.of(calls, SettingsMirror.values.hasReplies, ::isEmergency, ::readable))
-        syncOngoing(OngoingCall.of(calls, focus, ::isEmergency, ::readable))
+        val unknown = app?.getString(R.string.notif_unknown) ?: "Unknown"
+        syncIncoming(IncomingCall.of(calls, SettingsMirror.values.hasReplies, ::isEmergency, unknown, ::readable))
+        syncOngoing(OngoingCall.of(calls, focus, ::isEmergency, unknown, ::readable))
         syncProximity(calls, focus)
         publish(text)
     }

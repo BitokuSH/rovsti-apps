@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.PersistableBundle
 import dev.rosty.bridge.ReplyReceiver
+import dev.rosty.platform.R
 import dev.rosty.platform.sms.MessageNotifier
 import dev.rosty.platform.sms.SmsClock
 import org.json.JSONObject
@@ -66,7 +67,7 @@ data class NotificationSpec(
 
 /**
  * Message notifications (AD-MSG5): `MessagingStyle` on channel `messages`, an inline-reply action (`RemoteInput`,
- * `FLAG_MUTABLE`), "Copy code" for a passcode and "Mark read". Taps and actions go to [ReplyReceiver]; the content
+ * `FLAG_MUTABLE`), context.getString(R.string.notif_copy_code) for a passcode and context.getString(R.string.notif_mark_read). Taps and actions go to [ReplyReceiver]; the content
  * intent opens the launch activity with `open_thread_tag`.
  */
 object MessageNotifications {
@@ -111,7 +112,7 @@ object MessageNotifications {
         context: Context,
         spec: NotificationSpec,
     ): Notification {
-        val me = Person.Builder().setName("You").build()
+        val me = Person.Builder().setName(context.getString(R.string.notif_you)).build()
         val them = Person.Builder().setName(spec.title).build()
         val style = Notification.MessagingStyle(me).setConversationTitle(spec.title)
         val now = SmsClock.nowMillis()
@@ -132,12 +133,12 @@ object MessageNotifications {
         // group whose alerts belong to the summary makes no sound and does not pop up.
         if (spec.silent) builder.setGroup(SILENT_GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         if (spec.reply) {
-            val input = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
+            val input = RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.notif_reply)).build()
             builder.addAction(
                 Notification.Action
                     .Builder(
                         null as Icon?,
-                        "Reply",
+                        context.getString(R.string.notif_reply),
                         receiverIntent(context, spec.tag, ReplyActions.REPLY, null, SLOT_REPLY, mutable = true),
                     ).addRemoteInput(input)
                     .setAllowGeneratedReplies(true)
@@ -149,7 +150,7 @@ object MessageNotifications {
                 Notification.Action
                     .Builder(
                         null as Icon?,
-                        "Copy code",
+                        context.getString(R.string.notif_copy_code),
                         receiverIntent(context, spec.tag, ReplyActions.COPY, it, SLOT_COPY, mutable = false),
                     ).build(),
             )
@@ -158,7 +159,7 @@ object MessageNotifications {
             Notification.Action
                 .Builder(
                     null as Icon?,
-                    "Mark read",
+                    context.getString(R.string.notif_mark_read),
                     receiverIntent(context, spec.tag, ReplyActions.MARK_READ, null, SLOT_MARK_READ, mutable = false),
                 ).build(),
         )
@@ -167,7 +168,7 @@ object MessageNotifications {
                 Notification.Action
                     .Builder(
                         null as Icon?,
-                        "Remind me in 1 hour",
+                        context.getString(R.string.notif_remind_hour),
                         receiverIntent(context, spec.tag, ReplyActions.REMIND, null, SLOT_REMIND, mutable = false) {
                             it
                                 .putExtra(

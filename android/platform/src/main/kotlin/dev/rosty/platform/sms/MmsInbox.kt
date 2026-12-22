@@ -130,7 +130,12 @@ object MmsInbox {
         val spam = blocked || (first.verdict.spam && name == null)
         val stored = persist(context, first) ?: return
         if (!spam && stored.threadId != 0L) {
-            val line = first.text.ifBlank { IncomingNotice.attachmentLine(first.parts.map { it.contentType }) }
+            val line =
+                first.text.ifBlank {
+                    context.getString(
+                        IncomingNotice.attachmentLine(first.parts.map { it.contentType }),
+                    )
+                }
             notifier?.show(
                 context,
                 IncomingNotice.spec(stored.threadId, name ?: sender.ifEmpty { "MMS" }, listOf(line), first.verdict.otp),

@@ -121,7 +121,7 @@ object CallNotifications {
                 Notification.Action
                     .Builder(
                         NotificationIcon.small(context, NotificationKind.MESSAGE),
-                        "Message",
+                        context.getString(R.string.notif_message),
                         messageIntent(context, call),
                     ).build(),
             )
@@ -154,7 +154,7 @@ object CallNotifications {
                         context.getString(R.string.notif_emergency)
                     } else {
                         call.subtitle
-                            ?: "Incoming call"
+                            ?: context.getString(R.string.notif_incoming_call)
                     },
                 ).setContentIntent(show)
                 .setCategory(Notification.CATEGORY_CALL)
@@ -162,12 +162,18 @@ object CallNotifications {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(false)
-                .addAction(Notification.Action.Builder(icon, "Decline", decline).build())
-                .addAction(Notification.Action.Builder(icon, "Answer", answer).build())
+                .addAction(
+                    Notification.Action.Builder(icon, context.getString(R.string.notif_decline), decline).build(),
+                ).addAction(Notification.Action.Builder(icon, context.getString(R.string.notif_answer), answer).build())
         photo?.let { builder.setLargeIcon(it) }
         if (call.canMessage) {
             builder.addAction(
-                Notification.Action.Builder(icon, "Message", messageIntent(context, call)).build(),
+                Notification.Action
+                    .Builder(
+                        icon,
+                        context.getString(R.string.notif_message),
+                        messageIntent(context, call),
+                    ).build(),
             )
         }
         return builder.build()

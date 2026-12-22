@@ -34,6 +34,7 @@ data class IncomingCall(
             calls: List<CallInfo>,
             hasReplies: Boolean = false,
             isEmergency: (String) -> Boolean = { false },
+            unknown: String = "Unknown",
             format: (String) -> String = { it },
         ): IncomingCall? {
             val call = calls.firstOrNull { it.state == "ringing" } ?: return null
@@ -42,7 +43,7 @@ data class IncomingCall(
             val text = number?.let { format(it).trim().ifEmpty { it } }
             return IncomingCall(
                 call.id,
-                name ?: text ?: "Unknown",
+                name ?: text ?: unknown,
                 if (name != null) text else null,
                 hasReplies && number != null,
                 call.contactId.takeIf { name != null },

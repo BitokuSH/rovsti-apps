@@ -32,6 +32,9 @@ data class Violation(
  *  - App modules only (`contacts`, `phone`, `messages`, `stops`, `shell`; none exist yet): `raw-dp` (a numeric `.dp`
  *    literal outside `Spacing`/`Sizes` objects and `theme/`) and `literal-text` (a string literal passed to `Text(`,
  *    `RostyText(` or `contentDescription =`; text comes from `strings.xml` or Rust sentences).
+ *  - Every module but the catalog: `english-words`, shapes that reached a Turkish phone in English: a text parameter
+ *    with a fixed word (`contentDescription = "Close"`), a lone argument or constant that is a phrase (`"add phone",`; in
+ *    app modules also `const val TITLE = "Recents"`), and an enum's Kotlin name shown as text (`Literal(kind.name)`).
  */
 object ConventionRules {
     val appModules = setOf("contacts", "phone", "messages", "stops", "shell")
@@ -72,6 +75,12 @@ object ConventionRules {
             if (module in appModules) {
                 if (!isDpHome && RawDp.containsMatchIn(line)) hit("raw-dp", i)
                 if (LiteralText.containsMatchIn(line)) hit("literal-text", i)
+                if (TitleConstant.containsMatchIn(line)) hit("english-words", i)
+            }
+            if (module != "catalog" && !LiteralText.containsMatchIn(line) &&
+                EnglishWords.any { it.containsMatchIn(line) }
+            ) {
+                hit("english-words", i)
             }
         }
         return out
@@ -90,6 +99,16 @@ object ConventionRules {
         )
     private val RawDp = Regex("""(?<![\w.])\d+(\.\d+)?f?\.dp\b""")
     private val LiteralText = Regex("""\b(RostyText|Text)\s*\(\s*(text\s*=\s*)?"[^"]|contentDescription\s*=\s*"[^"]""")
+
+    private val TitleConstant = Regex("""\bconst val \w*TITLE\w*\s*=\s*"[A-Z]""")
+    private val EnglishWords =
+        listOf(
+            Regex("""\bcontentDescription\s*=\s*"[A-Za-z]"""),
+            Regex("""^\s*"[a-z]+( [a-z]+)+",$"""),
+            Regex("""\bset(Name|Label|ContentTitle|ContentText)\("[A-Za-z]"""),
+            Regex("""\bAction\s*\.Builder\([^"]*"[A-Z]"""),
+            Regex("""\bLiteral\(([\w.]+\s*\?:\s*)?[\w.]*\bkind\.name\)"""),
+        )
 
     /**
      * Replaces `//` and block comments by spaces (newlines kept so line numbers hold). String and char literals are

@@ -1110,7 +1110,7 @@ class WaThreadViewModel(
             }
         return BubbleQuote(
             author = author,
-            text = quoted.preview ?: target?.let(::snippetOf).orEmpty(),
+            text = quoted.preview?.let { GatewayLabels.localized(it, preview) } ?: target?.let(::snippetOf).orEmpty(),
             targetKey = quoted.id,
         )
     }

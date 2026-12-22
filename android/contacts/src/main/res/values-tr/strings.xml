@@ -567,4 +567,24 @@
     <string name="contacts_wa_not_on">WhatsApp\'ta değil</string>
     <string name="contacts_wa_check_failed">WhatsApp şu an denetlenemiyor</string>
     <string name="contacts_wa_needs_country_code">WhatsApp\'ı denetlemek için ülke kodunu ekleyin</string>
+    <string name="contacts_add_row_phone">telefon ekle</string>
+    <string name="contacts_add_row_email">e-posta ekle</string>
+    <string name="contacts_add_row_address">adres ekle</string>
+    <string name="contacts_add_row_date">tarih ekle</string>
+    <string name="contacts_add_row_website">web sitesi ekle</string>
+    <string name="contacts_add_row_related_person">ilişkili kişi ekle</string>
+    <string name="contacts_relation_spouse">Eş</string>
+    <string name="contacts_relation_partner">Partner</string>
+    <string name="contacts_relation_child">Çocuk</string>
+    <string name="contacts_relation_mother">Anne</string>
+    <string name="contacts_relation_father">Baba</string>
+    <string name="contacts_relation_parent">Ebeveyn</string>
+    <string name="contacts_relation_brother">Erkek Kardeş</string>
+    <string name="contacts_relation_sister">Kız Kardeş</string>
+    <string name="contacts_relation_relative">Akraba</string>
+    <string name="contacts_relation_friend">Arkadaş</string>
+    <string name="contacts_relation_manager">Yönetici</string>
+    <string name="contacts_relation_assistant">Asistan</string>
+    <string name="contacts_a_number">numara</string>
+    <string name="contacts_an_email">e-posta</string>
 </resources>

@@ -224,7 +224,7 @@ class GroupPageViewModel(
     private suspend fun compose(kind: String) {
         val answer = recipients(kind, members()) ?: return
         if (answer.addresses.isEmpty()) {
-            val what = if (kind == "sms") "a number" else "an email"
+            val what = UiText.Res(if (kind == "sms") R.string.contacts_a_number else R.string.contacts_an_email)
             outbox.trySend(
                 GroupPageEffect.Toast(
                     answer.notice?.let { UiText.Literal(it) }

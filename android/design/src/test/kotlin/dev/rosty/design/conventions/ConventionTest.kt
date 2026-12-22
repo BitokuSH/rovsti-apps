@@ -157,6 +157,26 @@ class ConventionTest {
     fun literalTextOutsideAppModulesNegative() =
         clean("RostyText(\"Catalog\")\n", path = "catalog/src/main/kotlin/A.kt")
 
+    // English words
+
+    @Test
+    fun englishWordsPositive() {
+        fires("english-words", "RostyIcon(x, contentDescription = \"Close\")\n")
+        fires("english-words", "    \"add phone\",\n")
+        fires("english-words", "private const val RECENTS_TITLE = \"Recents\"\n", "phone/src/main/kotlin/R.kt")
+        fires("english-words", "builder.setContentText(\"Incoming call\")\n")
+        fires("english-words", "Notification.Action.Builder(icon, \"Answer\", answer)\n")
+        fires("english-words", "UiText.Literal(relation.kind.name)\n")
+        fires("english-words", "UiText.Literal(it.label ?: it.kind.name)\n")
+    }
+
+    @Test
+    fun englishWordsNegative() =
+        clean(
+            "stringResource(R.string.add_phone),\nval tag = \"add-phone\"\n\"sheet-title\",\n" +
+                "UiText.Literal(person.name)\ncontentDescription = null\n",
+        )
+
     // scanner internals
 
     @Test

@@ -1,5 +1,6 @@
 package dev.rosty.platform.sms
 
+import dev.rosty.platform.R
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,8 +45,8 @@ class MessagesHostTest {
     @Test fun linesKeepTheNewestAndFallBack() {
         assertEquals(listOf("3", "4", "5"), IncomingNotice.lastLines(listOf("1", "2", "3", "4", "5"), "x", 3))
         assertEquals(listOf("fallback"), IncomingNotice.lastLines(emptyList(), "fallback"))
-        assertEquals("Photo", IncomingNotice.attachmentLine(listOf("text/plain", "image/jpeg")))
-        assertEquals("Attachment", IncomingNotice.attachmentLine(listOf("application/pdf")))
+        assertEquals(R.string.notif_photo, IncomingNotice.attachmentLine(listOf("text/plain", "image/jpeg")))
+        assertEquals(R.string.notif_attachment, IncomingNotice.attachmentLine(listOf("application/pdf")))
     }
 
     @Test fun retrievedMessageParsesPartsAndBytes() {

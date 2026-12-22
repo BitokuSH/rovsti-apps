@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.rosty.contacts.DraftSeed
 import dev.rosty.contacts.R
+import dev.rosty.contacts.card.fieldTitle
 import dev.rosty.contacts.data.Book
 import dev.rosty.contacts.data.BookRepository
 import dev.rosty.contacts.people.PersonItem
@@ -16,8 +17,10 @@ import dev.rosty.core.model.contacts.Addition
 import dev.rosty.core.model.contacts.CardPhoto
 import dev.rosty.core.model.contacts.ContactDraft
 import dev.rosty.core.model.contacts.DraftAddRequest
+import dev.rosty.core.model.contacts.DraftEvent
 import dev.rosty.core.model.contacts.DraftField
 import dev.rosty.core.model.contacts.DraftQueryRequest
+import dev.rosty.core.model.contacts.EventKind
 import dev.rosty.core.model.contacts.ImportPhotosRequest
 import dev.rosty.core.model.contacts.ImportPlanRequest
 import dev.rosty.core.model.contacts.IntakeFormat
@@ -710,6 +713,18 @@ internal fun draftSecondary(draft: ContactDraft): String? {
 /** The bytes of a staged copy of the picked file; the copy is deleted. Null when it cannot be read. */
 private fun takeBytes(file: File): ByteArray? = runCatching { file.readBytes() }.getOrNull().also { file.delete() }
 
+/** What a date is: its own label when it has one, else the word of its kind. */
+private fun eventWord(event: DraftEvent): UiText =
+    event.label?.takeIf { it.isNotBlank() }?.let { UiText.Literal(it) }
+        ?: UiText.Res(
+            when (event.kind) {
+                EventKind.Birthday -> R.string.contacts_birthday
+                EventKind.Anniversary -> R.string.contacts_anniversary
+                EventKind.Custom -> R.string.contacts_custom
+                EventKind.Other -> R.string.contacts_other
+            },
+        )
+
 /** The read-only sections of one card (Phone, Email, Address, Website, Dates, Notes); empty ones are left out. */
 internal fun previewSectionsOf(draft: ContactDraft): ImmutableList<PreviewSection> {
     val sections = ArrayList<PreviewSection>()
@@ -722,7 +737,7 @@ internal fun previewSectionsOf(draft: ContactDraft): ImmutableList<PreviewSectio
             list
                 .filter {
                     it.value.isNotBlank()
-                }.map { PreviewLine(UiText.Literal(it.label ?: it.kind.name), it.value) }
+                }.map { PreviewLine(fieldTitle(it.kind, it.label), it.value) }
         if (lines.isNotEmpty()) sections += PreviewSection(title, lines.toImmutableList())
     }
     fields(UiText.Res(R.string.contacts_phone), draft.numbers)
@@ -742,7 +757,7 @@ internal fun previewSectionsOf(draft: ContactDraft): ImmutableList<PreviewSectio
         sections +=
             PreviewSection(
                 UiText.Res(R.string.contacts_dates),
-                draft.events.map { PreviewLine(UiText.Literal(it.label ?: it.kind.name), it.date) }.toImmutableList(),
+                draft.events.map { PreviewLine(eventWord(it), it.date) }.toImmutableList(),
             )
     }
     if (draft.note.isNotBlank()) {

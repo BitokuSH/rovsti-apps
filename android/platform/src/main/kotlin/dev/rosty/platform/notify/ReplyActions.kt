@@ -12,6 +12,7 @@ import android.widget.Toast
 import dev.rosty.bridge.ReceiverWork
 import dev.rosty.platform.Headless
 import dev.rosty.platform.PlatformEvents
+import dev.rosty.platform.R
 import dev.rosty.platform.sms.SmsClock
 import dev.rosty.platform.sms.SmsQuery
 import dev.rosty.platform.sms.SmsRequest
@@ -147,7 +148,7 @@ object ReplyActions {
         if (answer == null || !answer.optBoolean("ok") || arm == null) return
         if (!MessageReminders.arm(context, arm.toString())) return
         MessageNotifications.cancel(context, tag)
-        val toast = answer.optString("toast", "Reminder set")
+        val toast = answer.optString("toast").ifEmpty { context.getString(R.string.notif_reminder_set) }
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, toast, Toast.LENGTH_SHORT).show() }
         PlatformEvents.emit(MessageReminders.EVENT_CHANGED, "{}")
     }
@@ -185,7 +186,7 @@ object ReplyActions {
                 JSONObject()
                     .put("tag", tag)
                     .put("title", "")
-                    .put("lines", JSONArray().put("You: $text"))
+                    .put("lines", JSONArray().put(context.getString(R.string.notif_you_line, text)))
                     .put("reply", true)
                     .put("silent", true)
             repostWithSent(context, tag, spec)

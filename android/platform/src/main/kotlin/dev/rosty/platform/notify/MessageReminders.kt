@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import dev.rosty.bridge.MessageReminderReceiver
 import dev.rosty.platform.PlatformPrefs
+import dev.rosty.platform.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -69,7 +70,10 @@ object MessageReminders {
     private const val NOTIFICATION_TAG = "message-reminder"
     private const val WA_TAG = "wa:"
 
-    /** Rust's text for a reminder without a preview (`rosty_core::message_reminder::arm_json`). */
+    /**
+     * Rust's text for a reminder without a preview (`rosty_core::message_reminder::arm_json`), stored as it is in
+     * every language; the notification shows `R.string.notif_open_message` in its place.
+     */
     const val NO_PREVIEW_BODY = "Open the message"
 
     private fun store(context: Context): ReminderStore<MessageReminderItem> {
@@ -189,8 +193,9 @@ object MessageReminders {
                     .Builder(context, PlatformChannels.MESSAGE_REMINDERS)
                     .let { NotificationIcon.apply(it, context, NotificationKind.REMINDER) }
                     .setContentTitle(item.title)
-                    .setContentText(item.body)
-                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setContentText(
+                        if (item.body == NO_PREVIEW_BODY) context.getString(R.string.notif_open_message) else item.body,
+                    ).setCategory(Notification.CATEGORY_REMINDER)
                     .setContentIntent(open(context, item))
                     .setAutoCancel(true)
                     .build()

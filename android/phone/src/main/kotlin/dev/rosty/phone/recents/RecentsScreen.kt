@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -230,7 +231,7 @@ fun RecentsContent(
         }
     Box(modifier.testTag(PhoneTags.root("recents")).testTag(RecentsTags.Root)) {
         LargeTitleScaffold(
-            title = if (select != null) selectTitle(strings, select) else RECENTS_TITLE,
+            title = if (select != null) selectTitle(strings, select) else stringResource(R.string.tab_recents),
             state = state,
             actions = actions,
             actionsContent = select?.let { { SelectTitleButtons(it, strings, onAction) } },
@@ -263,8 +264,6 @@ fun RecentsContent(
         }
     }
 }
-
-private const val RECENTS_TITLE = "Recents"
 
 @Composable
 private fun stringResourceSettings(): String =

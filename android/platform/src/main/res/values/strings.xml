@@ -77,4 +77,20 @@
     <!-- Call recording (CallRecordingService): silent, names nobody. -->
     <string name="rec_notif_title">Recording call</string>
     <string name="rec_notif_text">The sound stays on this phone</string>
+    <string name="notif_unknown">Unknown</string>
+    <string name="notif_reply">Reply</string>
+    <string name="notif_copy_code">Copy code</string>
+    <string name="notif_mark_read">Mark read</string>
+    <string name="notif_remind_hour">Remind me in 1 hour</string>
+    <string name="notif_you">You</string>
+    <string name="notif_you_line">You: %1$s</string>
+    <string name="notif_reminder_set">Reminder set</string>
+    <string name="notif_open_message">Open the message</string>
+    <string name="notif_incoming_call">Incoming call</string>
+    <string name="notif_decline">Decline</string>
+    <string name="notif_answer">Answer</string>
+    <string name="notif_photo">Photo</string>
+    <string name="notif_video">Video</string>
+    <string name="notif_audio">Audio</string>
+    <string name="notif_attachment">Attachment</string>
 </resources>
