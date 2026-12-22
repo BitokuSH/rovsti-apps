@@ -130,6 +130,10 @@ internal object IncomingMetrics {
     val Button = 76.dp
 
     val PrimaryIcon = 32.dp
+
+    /** Remind me, Message, Silence. */
+    val Secondary = 56.dp
+    val SecondaryIcon = 24.dp
     val CaptionGap = 8.dp
     val SecondaryLift = 32.dp
     val BottomPad = 48.dp

@@ -41,31 +41,21 @@ enum class GlassPreset(
     /** Switch and slider thumbs, small selection pucks. */
     Thumb(GlassEffectConfig(blurRadius = 2f, lensHeight = 0.35f, lensAmount = 0.40f)),
 
-    /** The green call key of a dial pad: the same glass as its neighbours, stained like coloured glass in both themes. */
-    CallKey(
-        GlassEffectConfig(
-            lensHeight = 0.35f,
-            lensAmount = 0.40f,
-            surfaceTintColor = CallGreen,
-            surfaceOpacity = CallKeyTint,
-        ),
-    ),
-
     /**
-     * The frosted discs of the call screens (Mute, Keypad, Audio ..., the collapse button): the Convx backdrop blur
-     * of the call background under a white 20 % tint in both themes (a call screen is always dark), a 0.5 dp white
-     * 35 % rim, no dark outer rim and no shadow, white glyphs.
+     * The discs of the call screens (Mute, Keypad, Audio ..., the tone keys, the collapse button): clear liquid glass
+     * over the call background. A small blur and a deep lens bend its colours, under a white 12 % tint in both themes
+     * (a call screen is always dark), a 0.8 dp white 55 % rim, no dark outer rim and no shadow, white glyphs.
      */
     CallControl(
         GlassEffectConfig(
             vibrancy = 1f,
-            blurRadius = 10f,
-            lensHeight = 0.35f,
-            lensAmount = 0.40f,
+            blurRadius = 4f,
+            lensHeight = 0.60f,
+            lensAmount = 0.80f,
             surfaceTintColor = Color.White,
             surfaceOpacity = CallControlTint,
             highlightColor = Color.White,
-            highlightWidth = 0.5.dp,
+            highlightWidth = 0.8.dp,
             darkRim = false,
         ),
         rimAlpha = CallControlRim,
@@ -89,11 +79,7 @@ fun Modifier.rostyGlass(
     outerShadow: Boolean = true,
 ): Modifier {
     if (preset == GlassPreset.CallControl) {
-        val real =
-            LocalIosBackdrop.current != null &&
-                isGlassAllowed() &&
-                !LocalGlassSettings.current.reduceTransparency &&
-                isRenderEffectSupported()
+        val real = LocalIosBackdrop.current != null && isGlassReal()
         if (!real) {
             // The call screen is always dark: the plain translucent white disc, never the page-coloured fallback.
             if (LocalIosBackdrop.current != null) BackdropDebug.fallback(debugTag)
@@ -119,10 +105,47 @@ fun Modifier.rostyGlass(
     )
 }
 
-private val CallGreen = Color(0xFF34C759)
-private const val CallKeyTint = 0.90f
-private const val CallControlTint = 0.20f
-private const val CallControlRim = 0.35f
+/**
+ * Coloured glass for the buttons whose colour is their meaning (green to call or answer, red to hang up): the lens and
+ * the rim of [GlassPreset.Button] under a strong [stain]. Where there is no glass it is the plain [stain], so the colour
+ * never gets lost.
+ */
+@Composable
+fun Modifier.stainedGlass(
+    stain: Color,
+    shape: CornerBasedShape,
+    debugTag: String,
+    outerShadow: Boolean = false,
+): Modifier {
+    if (LocalIosBackdrop.current == null) return clip(shape).background(stain)
+    if (!isGlassReal()) {
+        BackdropDebug.fallback(debugTag)
+        return clip(shape).background(stain)
+    }
+    return liquidGlass(
+        config =
+            GlassPreset.Button.config.copy(
+                surfaceTintColor = stain,
+                surfaceOpacity = StainOpacity,
+                highlightColor = Color.White,
+                darkRim = false,
+            ),
+        shape = shape,
+        outerShadow = outerShadow,
+        highlightAlpha = StainRim,
+        debugTag = debugTag,
+    )
+}
+
+/** Whether glass is drawn as glass here: the device can, and the person did not ask for less transparency. */
+@Composable
+fun isGlassReal(): Boolean =
+    isGlassAllowed() && !LocalGlassSettings.current.reduceTransparency && isRenderEffectSupported()
+
+private const val StainOpacity = 0.86f
+private const val StainRim = 0.70f
+private const val CallControlTint = 0.12f
+private const val CallControlRim = 0.55f
 private const val CallControlFallbackFill = 0.24f
 
 private const val ContentLevelFill = 0.96f

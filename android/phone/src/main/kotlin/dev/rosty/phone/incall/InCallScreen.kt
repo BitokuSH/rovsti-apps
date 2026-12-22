@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.rosty.core.model.phone.AudioRoute
 import dev.rosty.design.chrome.BackdropScope
 import dev.rosty.design.controls.CallControlButton
+import dev.rosty.design.glass.GlassPreset
+import dev.rosty.design.glass.rostyGlass
 import dev.rosty.design.icons.RostyIcon
 import dev.rosty.design.icons.RostyIcons
 import dev.rosty.design.list.Avatar
@@ -239,7 +241,8 @@ fun InCallContent(
         CallAura(
             palette = palette,
             modifier = Modifier.testTag(InCallTags.Aura),
-            running = aura.running && !ui.held,
+            // Still under the tone keypad: a dozen glass keys over a moving wash would be redrawn on every frame.
+            running = aura.running && !ui.held && !ui.keypad.open,
             paused = { transition },
             fixedPhase = aura.phase,
         )
@@ -530,8 +533,7 @@ private fun SimPill(
         Modifier
             .testTag(InCallTags.Sim)
             .height(InCallMetrics.ChipHeight)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = CHIP_ALPHA))
+            .rostyGlass(GlassPreset.CallControl, CircleShape, "call.sim")
             .padding(horizontal = InCallMetrics.ChipPadX)
             .semantics(mergeDescendants = true) { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
@@ -748,4 +750,3 @@ private const val CHEVRON_DOWN = -90f
 private const val HANG_UP = 135f
 private const val INDIGO = 0xFF5E5CE6
 private const val MESH_ALPHA = 0.28f
-private const val CHIP_ALPHA = 0.18f

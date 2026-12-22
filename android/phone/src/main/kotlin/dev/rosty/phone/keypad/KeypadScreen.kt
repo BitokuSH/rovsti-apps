@@ -55,6 +55,7 @@ import dev.rosty.design.chrome.BackdropScope
 import dev.rosty.design.chrome.LocalContentInsets
 import dev.rosty.design.chrome.Toolbar
 import dev.rosty.design.chrome.ToolbarAction
+import dev.rosty.design.glass.isGlassReal
 import dev.rosty.design.haptics.LocalRostyHaptics
 import dev.rosty.design.icons.RostyIcon
 import dev.rosty.design.icons.RostyIcons
@@ -267,7 +268,7 @@ internal fun KeypadContent(
     // The glow is this page's own backdrop: the keys and the toolbar above it are glass over it.
     BackdropScope(
         modifier = modifier.fillMaxSize(),
-        content = { if (keypadGlass()) KeypadGlow() },
+        content = { if (isGlassReal()) KeypadGlow() },
         chrome = {
             BoxWithConstraints(Modifier.fillMaxSize().testTag(KeypadTags.Root)) {
                 val top = insets.calculateTopPadding()

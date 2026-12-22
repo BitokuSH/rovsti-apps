@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -44,10 +45,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import dev.rosty.design.controls.GlassCircleButton
-import dev.rosty.design.controls.PlainIconAction
+import dev.rosty.design.chrome.BackdropScope
+import dev.rosty.design.controls.CallControlButton
 import dev.rosty.design.controls.SlideToAnswer
 import dev.rosty.design.controls.SlideToAnswerDefaults
+import dev.rosty.design.glass.GlassPreset
+import dev.rosty.design.glass.rostyGlass
 import dev.rosty.design.icons.RostyIcon
 import dev.rosty.design.icons.RostyIcons
 import dev.rosty.design.list.Avatar
@@ -151,15 +154,58 @@ fun IncomingContent(
         withFrameNanos { }
         latestAction(IncomingAction.FirstFrame(id))
     }
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .testTag(IncomingTags.Screen)
-            .semantics {
-                caller?.let { contentDescription = strings.from(it.title) }
-                liveRegion = LiveRegionMode.Assertive
-            },
+    // The aura, the mesh and the photo are this screen's own backdrop: every button over them is glass that bends them.
+    BackdropScope(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .testTag(IncomingTags.Screen)
+                .semantics {
+                    caller?.let { contentDescription = strings.from(it.title) }
+                    liveRegion = LiveRegionMode.Assertive
+                },
+        baseBg = Color.Black,
+        chrome = {
+            if (caller != null) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CallerBlock(
+                        ui,
+                        caller,
+                        strings,
+                        photoState,
+                        Modifier.weight(1f).padding(horizontal = IncomingMetrics.SidePad),
+                    )
+                    if (ui.locked) {
+                        // Locked: slide to answer, with a small Decline under the track (a stray touch cannot answer).
+                        SecondaryRow(ui, strings, onAction, Modifier.padding(horizontal = IncomingMetrics.SidePad))
+                        Spacer(Modifier.height(IncomingMetrics.SecondaryLift))
+                        SlideToAnswer(
+                            label = strings.slideAnswer,
+                            onAnswer = { onAction(IncomingAction.Answer) },
+                            modifier =
+                                Modifier
+                                    .padding(
+                                        horizontal = SlideToAnswerDefaults.Gutter,
+                                    ).testTag(IncomingTags.Answer),
+                            handleColor = Color(ANSWER_GREEN),
+                        )
+                        DeclineText(strings, onAction)
+                        Spacer(Modifier.height(IncomingMetrics.LockedBottomPad))
+                    } else {
+                        SecondaryRow(ui, strings, onAction, Modifier.padding(horizontal = IncomingMetrics.SidePad))
+                        Spacer(Modifier.height(IncomingMetrics.SecondaryLift))
+                        PrimaryRow(strings, onAction, Modifier.padding(horizontal = IncomingMetrics.SidePad))
+                        Spacer(Modifier.height(IncomingMetrics.BottomPad))
+                    }
+                }
+            }
+        },
     ) {
         CallAura(
             palette = palette,
@@ -178,44 +224,6 @@ fun IncomingContent(
         )
         // The photo fades in over the aura once it has loaded; the first frame is the aura (never waits for the photo).
         CallBackdrop(photo = photo, state = photoState, cacheKey = caller?.contactId?.toString())
-        if (caller != null) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CallerBlock(
-                    ui,
-                    caller,
-                    strings,
-                    photoState,
-                    Modifier.weight(1f).padding(horizontal = IncomingMetrics.SidePad),
-                )
-                if (ui.locked) {
-                    // Locked: slide to answer, with a small Decline under the track (a stray touch cannot answer).
-                    SecondaryRow(ui, strings, onAction, Modifier.padding(horizontal = IncomingMetrics.SidePad))
-                    Spacer(Modifier.height(IncomingMetrics.SecondaryLift))
-                    SlideToAnswer(
-                        label = strings.slideAnswer,
-                        onAnswer = { onAction(IncomingAction.Answer) },
-                        modifier =
-                            Modifier
-                                .padding(
-                                    horizontal = SlideToAnswerDefaults.Gutter,
-                                ).testTag(IncomingTags.Answer),
-                        handleColor = Color(ANSWER_GREEN),
-                    )
-                    DeclineText(strings, onAction)
-                    Spacer(Modifier.height(IncomingMetrics.LockedBottomPad))
-                } else {
-                    SecondaryRow(ui, strings, onAction, Modifier.padding(horizontal = IncomingMetrics.SidePad))
-                    Spacer(Modifier.height(IncomingMetrics.SecondaryLift))
-                    PrimaryRow(strings, onAction, Modifier.padding(horizontal = IncomingMetrics.SidePad))
-                    Spacer(Modifier.height(IncomingMetrics.BottomPad))
-                }
-            }
-        }
     }
 }
 
@@ -249,8 +257,7 @@ private fun CallerBlock(
                 modifier =
                     Modifier
                         .testTag(IncomingTags.Lock)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = LOCK_CHIP_ALPHA))
+                        .rostyGlass(GlassPreset.CallControl, CircleShape, "call.lock")
                         .padding(horizontal = IncomingMetrics.ChipPadX, vertical = Spacing.xs),
                 style = RostyTheme.type.caption1,
                 color = OnAura,
@@ -305,8 +312,7 @@ private fun SimPill(
         Modifier
             .testTag(IncomingTags.Sim)
             .height(IncomingMetrics.ChipHeight)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = LOCK_CHIP_ALPHA))
+            .rostyGlass(GlassPreset.CallControl, CircleShape, "call.sim")
             .padding(horizontal = IncomingMetrics.ChipPadX)
             .semantics(mergeDescendants = true) { contentDescription = strings.sim(sim.label) },
         verticalAlignment = Alignment.CenterVertically,
@@ -326,37 +332,65 @@ private fun SecondaryRow(
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Cell(Modifier.weight(1f)) {
-            PlainIconAction(
+            SecondaryAction(
                 RostyIcons.Bell,
                 strings.remind,
                 { onAction(IncomingAction.OpenReminders) },
                 Modifier.testTag(IncomingTags.Remind),
-                color = OnAura,
             )
         }
         if (ui.canMessage) {
             Cell(Modifier.weight(1f)) {
-                PlainIconAction(
+                SecondaryAction(
                     RostyIcons.Message,
                     strings.message,
                     { onAction(IncomingAction.OpenReplies) },
                     Modifier.testTag(IncomingTags.Message),
-                    color = OnAura,
                 )
             }
         }
         if (!ui.locked) {
             Cell(Modifier.weight(1f)) {
-                PlainIconAction(
+                SecondaryAction(
                     RostyIcons.BellSlash,
                     if (ui.silenced) strings.silenced else strings.silence,
                     { onAction(IncomingAction.Silence) },
                     Modifier.testTag(IncomingTags.Silence),
-                    color = OnAura,
                     enabled = !ui.silenced,
                 )
             }
         }
+    }
+}
+
+/** Remind me, Message, Silence: a smaller glass disc with its caption. */
+@Composable
+private fun SecondaryAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        CallControlButton(
+            onClick = onClick,
+            size = IncomingMetrics.Secondary,
+            enabled = enabled,
+            debugTag = "call.secondary",
+            modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
+        ) { glyph ->
+            RostyIcon(icon, null, tint = glyph, size = IncomingMetrics.SecondaryIcon)
+        }
+        Spacer(Modifier.height(IncomingMetrics.CaptionGap))
+        RostyText(
+            label,
+            style = RostyTheme.type.footnote,
+            color = if (enabled) OnAura else OnAuraSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -409,7 +443,7 @@ private fun DeclineText(
     }
 }
 
-/** A solid call disc (white filled handset on [fill]) with its caption; it acts when the finger lifts. */
+/** A call disc (white filled handset on glass stained [fill]) with its caption; it acts when the finger lifts. */
 @Composable
 private fun CallDisc(
     label: String,
@@ -419,21 +453,20 @@ private fun CallDisc(
     onClick: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        GlassCircleButton(
+        CallControlButton(
             onClick = onClick,
             size = IncomingMetrics.Button,
-            forceFlat = true,
+            solid = fill,
+            debugTag = "call.answer",
             modifier = Modifier.testTag(tag).semantics(mergeDescendants = true) { contentDescription = label },
-        ) {
-            Box(Modifier.fillMaxSize().background(fill), contentAlignment = Alignment.Center) {
-                RostyIcon(
-                    RostyIcons.PhoneFill,
-                    null,
-                    modifier = Modifier.rotate(rotation),
-                    tint = Color.White,
-                    size = IncomingMetrics.PrimaryIcon,
-                )
-            }
+        ) { glyph ->
+            RostyIcon(
+                RostyIcons.PhoneFill,
+                null,
+                modifier = Modifier.rotate(rotation),
+                tint = glyph,
+                size = IncomingMetrics.PrimaryIcon,
+            )
         }
         Spacer(Modifier.height(IncomingMetrics.CaptionGap))
         RostyText(label, style = RostyTheme.type.footnote, color = OnAura, textAlign = TextAlign.Center, maxLines = 1)
@@ -464,5 +497,4 @@ const val AvatarKey = "call-avatar"
 
 private const val INDIGO = 0xFF5E5CE6
 private const val MESH_ALPHA = 0.28f
-private const val LOCK_CHIP_ALPHA = 0.18f
 private const val DECLINE_ROTATION = 135f

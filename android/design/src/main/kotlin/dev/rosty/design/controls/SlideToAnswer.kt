@@ -3,7 +3,6 @@ package dev.rosty.design.controls
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -23,7 +22,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -43,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.rosty.design.glass.GlassPreset
 import dev.rosty.design.glass.rostyGlass
+import dev.rosty.design.glass.stainedGlass
 import dev.rosty.design.haptics.HapticEvent
 import dev.rosty.design.haptics.LocalRostyHaptics
 import dev.rosty.design.icons.RostyIcon
@@ -81,7 +80,7 @@ object SlideToAnswerDefaults {
 }
 
 /**
- * "Slide to answer" for the locked screen: a frosted capsule ([GlassPreset.CallControl]) with a round handle that
+ * "Slide to answer" for the locked screen: a glass capsule ([GlassPreset.CallControl]) with a round handle that
  * follows the finger one to one. Release past [SlideToAnswerDefaults.AnswerAt] of the travel, or a fling whose
  * momentum would end there ([Fling.restingPoint]), answers once and parks the handle at the end; anything less springs
  * back (0.75 / 500). One [HapticEvent.ThresholdTick] marks the crossing and re-arms only below 70 %. The label fades
@@ -213,8 +212,7 @@ fun SlideToAnswer(
                 .offset { IntOffset(offset.value.roundToInt(), 0) } // rtl-aware: mirrors by itself
                 .size(SlideToAnswerDefaults.HandleSize)
                 .testTag(SlideToAnswerTags.Handle)
-                .clip(CircleShape)
-                .background(handleColor),
+                .stainedGlass(handleColor, CircleShape, "call.slide.handle"),
             contentAlignment = Alignment.Center,
         ) {
             RostyIcon(

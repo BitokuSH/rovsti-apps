@@ -1,6 +1,5 @@
 package dev.rosty.phone.incall
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,7 +20,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -33,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import dev.rosty.design.glass.GlassPreset
+import dev.rosty.design.glass.rostyGlass
 import dev.rosty.design.press.glassPress
 import dev.rosty.design.theme.RostyText
 import dev.rosty.design.theme.RostyTheme
@@ -141,8 +141,7 @@ private fun ToneKey(
         Modifier
             .size(InCallMetrics.Key)
             .glassPress()
-            .clip(CircleShape)
-            .background(KeyFill)
+            .rostyGlass(GlassPreset.CallControl, CircleShape, "call.key")
             .pointerInput(char) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -181,7 +180,7 @@ private fun ToneKey(
     }
 }
 
-/** A text capsule on the aura: white on a translucent white fill. */
+/** A text capsule on the aura: white on glass. */
 @Composable
 internal fun PillButton(
     text: String,
@@ -193,7 +192,7 @@ internal fun PillButton(
             .testTag(tag)
             .sizeIn(minHeight = Sizes.touch)
             .clip(CircleShape)
-            .background(PillFill)
+            .rostyGlass(GlassPreset.CallControl, CircleShape, "call.pill")
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.l),
         contentAlignment = Alignment.Center,
@@ -207,6 +206,3 @@ internal fun PillButton(
         )
     }
 }
-
-private val KeyFill = Color.White.copy(alpha = 0.16f)
-private val PillFill = Color.White.copy(alpha = 0.20f)

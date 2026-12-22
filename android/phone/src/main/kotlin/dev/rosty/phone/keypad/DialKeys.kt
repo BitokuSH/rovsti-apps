@@ -38,11 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import dev.rosty.design.backdrop.isRenderEffectSupported
 import dev.rosty.design.glass.GlassPreset
-import dev.rosty.design.glass.LocalGlassSettings
-import dev.rosty.design.glass.isGlassAllowed
+import dev.rosty.design.glass.isGlassReal
 import dev.rosty.design.glass.rostyGlass
+import dev.rosty.design.glass.stainedGlass
 import dev.rosty.design.icons.RostyIcon
 import dev.rosty.design.icons.RostyIcons
 import dev.rosty.design.ios.component.IosText
@@ -115,20 +114,14 @@ private fun Modifier.keyGesture(
  */
 @Composable
 private fun Modifier.keySurface(
-    preset: GlassPreset,
     flat: Color,
     debugTag: String,
 ): Modifier =
-    if (LocalIosBackdrop.current != null && keypadGlass()) {
-        rostyGlass(preset, CircleShape, debugTag)
+    if (LocalIosBackdrop.current != null && isGlassReal()) {
+        rostyGlass(GlassPreset.Button, CircleShape, debugTag)
     } else {
         clip(CircleShape).background(flat)
     }
-
-/** Whether the keypad shows glass at all; without it the page stays plain. */
-@Composable
-internal fun keypadGlass(): Boolean =
-    isGlassAllowed() && isRenderEffectSupported() && !LocalGlassSettings.current.reduceTransparency
 
 /** A digit key: a circle with the digit and its letters. Presses only transform it; its size never changes. */
 @Composable
@@ -153,8 +146,15 @@ internal fun DigitKey(
             .size(diameter)
             .glassPress()
             .keySurface(
-                GlassPreset.Button,
-                flat = if (colors.isDark) DialColors.KeyDark else DialColors.KeyLight,
+                flat =
+                    when {
+                        // Inside a glass sheet: a clear wash, so the sheet's own glass shows through the key.
+                        isGlassReal() -> colors.labelPrimary.copy(alpha = SHEET_KEY_ALPHA)
+
+                        colors.isDark -> DialColors.KeyDark
+
+                        else -> DialColors.KeyLight
+                    },
                 debugTag = "keypad.key",
             ).keyGesture({ onDown(char) }, onHold?.let { h -> { h(char) } })
             .semantics(mergeDescendants = true) {
@@ -209,6 +209,7 @@ internal fun DigitKey(
     }
 }
 
+private const val SHEET_KEY_ALPHA = 0.10f
 private const val VOICEMAIL_RATIO = 0.30f
 private val LETTER_SPACING =
     androidx.compose.ui.unit
@@ -231,10 +232,11 @@ internal fun CallKey(
             .size(diameter)
             .onGloballyPositioned { bounds = it.boundsInWindow() }
             .glassPress()
-            .keySurface(
-                GlassPreset.CallKey,
-                flat = if (colors.isDark) DialColors.CallDark else DialColors.CallLight,
-                debugTag = "keypad.call",
+            .stainedGlass(
+                if (colors.isDark) DialColors.CallDark else DialColors.CallLight,
+                CircleShape,
+                "keypad.call",
+                outerShadow = true,
             ).pointerInput(onCall) {
                 detectTapGestures(onTap = { onCall() }, onLongPress = { menu(bounds) })
             }.semantics {
