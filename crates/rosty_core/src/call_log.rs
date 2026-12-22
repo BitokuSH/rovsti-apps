@@ -287,17 +287,6 @@ pub struct TimeFormat {
 /// "3:14 pm", "Yesterday", "Monday" or "12/10/26" (fits in 16 bytes, also in Turkish: "Çarşamba" is 10).
 pub type RelativeTime = SmallText<16>;
 
-/// The English names, 0 = Sunday, whatever the language; words for people come from [`weekday_name`].
-pub(crate) const WEEKDAYS: [&str; 7] = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-];
-
 const SECS_PER_DAY: i64 = 86_400;
 
 /// Time label for a Recents row.
@@ -335,11 +324,6 @@ fn local_secs(ms: i64, tz_offset_s: i32) -> i64 {
 pub fn day_key(at_ms: i64, tz_offset_s: i32) -> i64 {
     local_secs(at_ms, tz_offset_s).div_euclid(SECS_PER_DAY)
 }
-
-/// The English short names, whatever the language; words for people come from [`month_short`].
-pub(crate) const MONTHS_SHORT: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 /// Section label of a day: "Today", "Yesterday", the weekday for two to six
 /// days back, else "3 Nov" (or "3 Nov 2025" in another year than `now_ms`).
