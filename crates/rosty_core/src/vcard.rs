@@ -726,7 +726,7 @@ fn write_card(contact: &ContactDraft, photo: Option<&CardPhoto>, out: &mut Strin
                     format!(";TYPE=\"{}\"", label.trim())
                 }
             }
-            kind => format!(";TYPE={}", kind.title().to_ascii_lowercase()),
+            kind => format!(";TYPE={}", kind.token().to_ascii_lowercase()),
         };
         push_line(
             out,
@@ -1415,5 +1415,24 @@ BEGIN:VCARD\nFN:Three\nEND:VCARD\n"
     fn bulk_write_has_no_photo() {
         let draft = parse(SIMPLE).contacts.remove(0);
         assert!(!write(&[draft]).contains("PHOTO"));
+    }
+
+    #[test]
+    fn the_file_is_the_same_in_turkish() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let d = ContactDraft {
+                given: "Ada".into(),
+                numbers: vec![DraftField::new("1234567", FieldKind::Work)],
+                relations: vec![DraftRelation::new("Can", RelationKind::Spouse)],
+                ..ContactDraft::default()
+            };
+            let text = write(std::slice::from_ref(&d));
+            assert!(
+                text.contains("RELATED;TYPE=spouse;VALUE=text:Can\r\n"),
+                "{text}"
+            );
+            assert_eq!(text, with(Lang::En, || write(std::slice::from_ref(&d))));
+        });
     }
 }

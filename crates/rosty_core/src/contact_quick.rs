@@ -1,5 +1,7 @@
 //! Quick actions offered on a contact row (long press or swipe).
 
+use crate::lang::pick;
+
 /// One quick action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuickAction {
@@ -16,14 +18,14 @@ pub enum QuickAction {
 impl QuickAction {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Call => "Call",
-            Self::Message => "Message",
+            Self::Call => pick("Call", "Ara"),
+            Self::Message => pick("Message", "Mesaj"),
             Self::WhatsApp => "WhatsApp",
-            Self::CopyNumber => "Copy number",
-            Self::Share => "Share",
-            Self::Star => "Add to favorites",
-            Self::Unstar => "Remove from favorites",
-            Self::AddToHome => "Add to home screen",
+            Self::CopyNumber => pick("Copy number", "Numarayı Kopyala"),
+            Self::Share => pick("Share", "Paylaş"),
+            Self::Star => pick("Add to favorites", "Favorilere Ekle"),
+            Self::Unstar => pick("Remove from favorites", "Favorilerden Çıkar"),
+            Self::AddToHome => pick("Add to home screen", "Ana Ekrana Ekle"),
         }
     }
 }
@@ -96,5 +98,29 @@ mod tests {
         labels.sort();
         labels.dedup();
         assert_eq!(labels.len(), all.len());
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let labels: Vec<_> = super::actions(true, true, false)
+                .iter()
+                .map(|a| a.label())
+                .collect();
+            assert_eq!(
+                labels,
+                [
+                    "Ara",
+                    "Mesaj",
+                    "WhatsApp",
+                    "Numarayı Kopyala",
+                    "Paylaş",
+                    "Favorilere Ekle",
+                    "Ana Ekrana Ekle"
+                ]
+            );
+            assert_eq!(Unstar.label(), "Favorilerden Çıkar");
+        });
     }
 }

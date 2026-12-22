@@ -4,6 +4,11 @@
 //! hour), and [`diff`] says what to disarm and arm given what is already armed.
 //! Ids are stable across runs so re-planning never double-arms.
 
+use crate::{
+    lang::{self, Lang},
+    say,
+};
+
 use serde::Serialize;
 
 use crate::contact_dates::{self, Upcoming};
@@ -14,11 +19,11 @@ pub const DEFAULT_HOUR: u8 = 9;
 /// The hours the Settings time rows offer.
 pub const HOUR_CHOICES: [u8; 5] = [7, 8, 9, 10, 12];
 
-/// "7:00", or "7:00 am" / "12:00 pm" on a 12-hour clock.
+/// "7:00" ("07:00" in Turkish), or "7:00 am" / "12:00 pm" on a 12-hour clock.
 pub fn hour_label(hour: u8, hour12: bool) -> String {
     let hour = hour.min(23);
     if !hour12 {
-        return format!("{hour}:00");
+        return say!("{hour}:00", "{hour:02}:00");
     }
     let (shown, suffix) = match hour {
         0 => (12, "am"),
@@ -61,6 +66,21 @@ fn kind_key(kind: EventKind) -> &'static str {
     }
 }
 
+/// `date_text` as it reads in English. Alarm ids are kept by the system across a change of language, so they hash the
+/// same text in every language.
+fn id_date(date_text: &str) -> String {
+    let english = |word: &str| {
+        (1..=12)
+            .find(|m| lang::with(Lang::Tr, || lang::month_short(*m)) == word)
+            .map(|m| lang::with(Lang::En, || lang::month_short(m)))
+    };
+    date_text
+        .split(' ')
+        .map(|word| english(word).unwrap_or(word))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A stable positive id for one occurrence of an event: contact, kind, the
 /// date and the year it falls in.
 fn alarm_id(u: &Upcoming, year: i64) -> i64 {
@@ -68,7 +88,7 @@ fn alarm_id(u: &Upcoming, year: i64) -> i64 {
         "{}|{}|{}|{year}",
         u.contact_id,
         kind_key(u.kind),
-        u.date_text
+        id_date(&u.date_text)
     );
     i64::try_from(fnv1a(key.as_bytes()) >> 1).unwrap_or(i64::MAX)
 }
@@ -94,22 +114,25 @@ fn texts(u: &Upcoming) -> (String, String) {
     let age = contact_dates::turning_text(u);
     match u.kind {
         EventKind::Birthday => (
-            format!("{who}'s birthday"),
+            say!("{who}'s birthday", "Doğum günü: {who}"),
             match u.turning.filter(|n| *n > 0) {
-                Some(n) => format!("{who} turns {n} today"),
-                None => format!("It is {who}'s birthday today"),
+                Some(n) => say!("{who} turns {n} today", "{who} bugün {n} yaşına giriyor"),
+                None => say!("It is {who}'s birthday today", "Bugün doğum günü: {who}"),
             },
         ),
         EventKind::Anniversary => (
-            format!("{who}'s anniversary"),
+            say!("{who}'s anniversary", "Yıldönümü: {who}"),
             match age {
-                Some(a) => format!("{who}'s anniversary today ({a})"),
-                None => format!("It is {who}'s anniversary today"),
+                Some(a) => say!(
+                    "{who}'s anniversary today ({a})",
+                    "Bugün yıldönümü: {who} ({a})"
+                ),
+                None => say!("It is {who}'s anniversary today", "Bugün yıldönümü: {who}"),
             },
         ),
         _ => (
-            format!("{who}'s event"),
-            format!("{who} has an event today"),
+            say!("{who}'s event", "Özel gün: {who}"),
+            say!("{who} has an event today", "{who} için bugün özel bir gün"),
         ),
     }
 }
@@ -271,5 +294,59 @@ mod tests {
         assert_eq!(arm[0].id, w[1].id);
         let (d, a) = diff(&[], &[]);
         assert!(d.is_empty() && a.is_empty());
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(hour_label(7, false), "07:00");
+            assert_eq!(hour_label(15, true), "3:00 pm");
+            let text = |kind, turning| {
+                let a = plan(&[up(1, kind, 1, turning)], NOW, 0, 9).remove(0);
+                (a.title, a.body)
+            };
+            let own = |t: &str, b: &str| (t.to_owned(), b.to_owned());
+            assert_eq!(
+                text(EventKind::Birthday, Some(31)),
+                own("Doğum günü: Ayse", "Ayse bugün 31 yaşına giriyor")
+            );
+            assert_eq!(
+                text(EventKind::Birthday, None),
+                own("Doğum günü: Ayse", "Bugün doğum günü: Ayse")
+            );
+            assert_eq!(
+                text(EventKind::Anniversary, Some(5)),
+                own("Yıldönümü: Ayse", "Bugün yıldönümü: Ayse (5 yıl)")
+            );
+            assert_eq!(
+                text(EventKind::Anniversary, None).1,
+                "Bugün yıldönümü: Ayse"
+            );
+            assert_eq!(
+                text(EventKind::Custom, None),
+                own("Özel gün: Ayse", "Ayse için bugün özel bir gün")
+            );
+        });
+    }
+
+    #[test]
+    fn a_change_of_language_keeps_the_alarm_ids() {
+        for month in 1..=12 {
+            let date = |year| contact_dates::EventDate {
+                year,
+                md: contact_dates::Md { month, day: 7 },
+            };
+            for date in [date(Some(1990)), date(None)] {
+                let id = |lang| {
+                    lang::with(lang, || {
+                        let mut u = up(1, EventKind::Birthday, 1, None);
+                        u.date_text = date.text();
+                        alarm_id(&u, 2024)
+                    })
+                };
+                assert_eq!(id(Lang::En), id(Lang::Tr), "{date:?}");
+            }
+        }
     }
 }

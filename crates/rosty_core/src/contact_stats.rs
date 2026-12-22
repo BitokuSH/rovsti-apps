@@ -1,5 +1,7 @@
 //! Summary of the whole address book: counts per kind and per account.
 
+use crate::{lang::pick, say};
+
 use crate::contact_edit::{ContactDraft, EventKind, account_label};
 use std::collections::HashMap;
 
@@ -39,20 +41,32 @@ pub fn summarize(drafts: &[ContactDraft]) -> Summary {
 /// "1 contact", "12 contacts".
 pub fn total_text(n: usize) -> String {
     if n == 1 {
-        "1 contact".to_owned()
+        pick("1 contact", "1 kişi").to_owned()
     } else {
-        format!("{n} contacts")
+        say!("{n} contacts", "{n} kişi")
     }
 }
 
 /// Label and value rows for the summary sheet.
 pub fn rows(s: &Summary) -> Vec<(String, String)> {
     let mut out = vec![
-        ("Total".to_owned(), total_text(s.total)),
-        ("With a number".to_owned(), s.with_number.to_string()),
-        ("With an email".to_owned(), s.with_email.to_string()),
-        ("With a birthday".to_owned(), s.with_birthday.to_string()),
-        ("Favorites".to_owned(), s.starred.to_string()),
+        (pick("Total", "Toplam").to_owned(), total_text(s.total)),
+        (
+            pick("With a number", "Numarası olan").to_owned(),
+            s.with_number.to_string(),
+        ),
+        (
+            pick("With an email", "E-postası olan").to_owned(),
+            s.with_email.to_string(),
+        ),
+        (
+            pick("With a birthday", "Doğum günü olan").to_owned(),
+            s.with_birthday.to_string(),
+        ),
+        (
+            pick("Favorites", "Favoriler").to_owned(),
+            s.starred.to_string(),
+        ),
     ];
     for (key, n) in &s.accounts {
         out.push((account_label(key), n.to_string()));
@@ -140,5 +154,23 @@ mod tests {
         assert_eq!(r[0], ("Total".into(), "2 contacts".into()));
         assert!(r.contains(&("On this phone".into(), "1".into())));
         assert!(r.contains(&("Google, a@b.com".into(), "1".into())));
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let s = Summary {
+                total: 12,
+                starred: 2,
+                accounts: vec![(String::new(), 12)],
+                ..Summary::default()
+            };
+            let rows = rows(&s);
+            assert_eq!(rows[0], ("Toplam".to_owned(), "12 kişi".to_owned()));
+            assert_eq!(rows[4], ("Favoriler".to_owned(), "2".to_owned()));
+            assert_eq!(rows[5].0, "Bu telefonda");
+            assert_eq!(total_text(1), "1 kişi");
+        });
     }
 }

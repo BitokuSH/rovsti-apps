@@ -1,16 +1,24 @@
 //! My card and emergency contacts: finding the contacts by lookup key, the
 //! texts the UI shows, and the rules for the emergency list.
 
+use crate::{lang::pick, say};
+
 use crate::{contacts_prefs::MAX_EMERGENCY, wire::WireContact};
 
 /// Why a contact cannot be added to the emergency list.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EmergencyError {
-    #[error("Up to 5 emergency contacts")]
+    #[error(
+        "{}",
+        pick("Up to 5 emergency contacts", "En fazla 5 acil durum kişisi")
+    )]
     Full,
-    #[error("This contact has no number")]
+    #[error("{}", pick("This contact has no number", "Bu kişinin numarası yok"))]
     NoNumber,
-    #[error("This contact has no key yet")]
+    #[error(
+        "{}",
+        pick("This contact has no key yet", "Bu kişi henüz kullanılamıyor")
+    )]
     NoKey,
 }
 
@@ -27,10 +35,14 @@ pub fn resolve<'a>(key: Option<&str>, all: &'a [WireContact]) -> Option<&'a Wire
 /// Title and subtitle of the pinned row at the top of the list.
 pub fn my_card_row(found: Option<&WireContact>) -> (String, String) {
     match found {
-        Some(c) => ("My card".to_owned(), c.display_name.clone()),
+        Some(c) => (pick("My card", "Kartım").to_owned(), c.display_name.clone()),
         None => (
-            "Set up my card".to_owned(),
-            "Choose the contact that is you".to_owned(),
+            pick("Set up my card", "Kartımı Ayarla").to_owned(),
+            pick(
+                "Choose the contact that is you",
+                "Kendi kişi kartınızı seçin",
+            )
+            .to_owned(),
         ),
     }
 }
@@ -38,9 +50,9 @@ pub fn my_card_row(found: Option<&WireContact>) -> (String, String) {
 /// Feedback after setting or removing the card.
 pub fn my_card_notice(set: bool) -> &'static str {
     if set {
-        "Set as my card"
+        pick("Set as my card", "Kartım olarak ayarlandı")
     } else {
-        "My card removed"
+        pick("My card removed", "Kartım kaldırıldı")
     }
 }
 
@@ -74,8 +86,8 @@ pub fn emergency_list<'a>(keys: &[String], all: &'a [WireContact]) -> Vec<&'a Wi
 /// The share text: a numbered list of `(name, number)`.
 pub fn emergency_text(owner: Option<&str>, entries: &[(&str, &str)]) -> String {
     let mut out = match owner.map(str::trim).filter(|o| !o.is_empty()) {
-        Some(o) => format!("Emergency contacts for {o}:"),
-        None => "Emergency contacts:".to_owned(),
+        Some(o) => say!("Emergency contacts for {o}:", "Acil durum kişileri ({o}):"),
+        None => pick("Emergency contacts:", "Acil durum kişileri:").to_owned(),
     };
     for (i, (name, number)) in entries.iter().enumerate() {
         out.push_str(&format!("\n{}. {name}: {number}", i + 1));
@@ -86,9 +98,15 @@ pub fn emergency_text(owner: Option<&str>, entries: &[(&str, &str)]) -> String {
 /// Feedback after toggling an emergency contact.
 pub fn emergency_notice(added: bool) -> &'static str {
     if added {
-        "Added to emergency contacts"
+        pick(
+            "Added to emergency contacts",
+            "Acil durum kişilerine eklendi",
+        )
     } else {
-        "Removed from emergency contacts"
+        pick(
+            "Removed from emergency contacts",
+            "Acil durum kişilerinden çıkarıldı",
+        )
     }
 }
 
@@ -214,5 +232,27 @@ mod tests {
             "Emergency contacts:\n1. Mehmet: +90 532 000"
         );
         assert_eq!(emergency_text(Some(" "), &[]), "Emergency contacts:");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(
+                EmergencyError::Full.to_string(),
+                "En fazla 5 acil durum kişisi"
+            );
+            assert_eq!(
+                EmergencyError::NoNumber.to_string(),
+                "Bu kişinin numarası yok"
+            );
+            assert_eq!(my_card_row(None).0, "Kartımı Ayarla");
+            assert_eq!(
+                emergency_text(Some("Ayşe"), &[("Ali", "112")]),
+                "Acil durum kişileri (Ayşe):\n1. Ali: 112"
+            );
+            assert_eq!(emergency_text(None, &[]), "Acil durum kişileri:");
+            assert_eq!(emergency_notice(true), "Acil durum kişilerine eklendi");
+        });
     }
 }

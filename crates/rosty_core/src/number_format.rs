@@ -2,6 +2,8 @@
 //! national, `tel:` link, vCard), and the home country code inferred from the
 //! owner's own call log.
 
+use crate::lang::pick;
+
 use std::collections::{BTreeMap, HashSet};
 
 use crate::call::format_number;
@@ -38,11 +40,11 @@ impl NumberForm {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Display => "As shown",
-            Self::E164 => "International (E.164)",
-            Self::National => "National",
-            Self::TelLink => "Phone link",
-            Self::VCard => "Contact card (vCard)",
+            Self::Display => pick("As shown", "Yazıldığı Gibi"),
+            Self::E164 => pick("International (E.164)", "Uluslararası (E.164)"),
+            Self::National => pick("National", "Ulusal"),
+            Self::TelLink => pick("Phone link", "Telefon Bağlantısı"),
+            Self::VCard => pick("Contact card (vCard)", "Kişi Kartı (vCard)"),
         }
     }
 }
@@ -223,11 +225,14 @@ pub fn copy_forms(raw: &str, home_cc: Option<&str>) -> Vec<(NumberForm, String)>
 /// The pill after copying a number in `form`.
 pub fn copied_notice(form: NumberForm) -> &'static str {
     match form {
-        NumberForm::Display => "Number copied",
-        NumberForm::E164 => "International number copied",
-        NumberForm::National => "National number copied",
-        NumberForm::TelLink => "Phone link copied",
-        NumberForm::VCard => "Contact card copied",
+        NumberForm::Display => pick("Number copied", "Numara kopyalandı"),
+        NumberForm::E164 => pick(
+            "International number copied",
+            "Uluslararası numara kopyalandı",
+        ),
+        NumberForm::National => pick("National number copied", "Ulusal numara kopyalandı"),
+        NumberForm::TelLink => pick("Phone link copied", "Telefon bağlantısı kopyalandı"),
+        NumberForm::VCard => pick("Contact card copied", "Kişi kartı kopyalandı"),
     }
 }
 
@@ -246,14 +251,22 @@ pub struct ContactQr {
 
 /// Even a card with a single number is over [`QR_MAX_BYTES`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("This contact is too big for a QR code.")]
+#[error(
+    "{}",
+    pick(
+        "This contact is too big for a QR code.",
+        "Bu kişi bir QR kod için çok büyük."
+    )
+)]
 pub struct QrTooBig;
 
+/// The kind a number's label names. The phone writes the label in its own language.
 fn label_kind(label: Option<&str>) -> FieldKind {
     match label.map(|l| l.trim().to_lowercase()).as_deref() {
-        Some("mobile" | "cell") => FieldKind::Mobile,
-        Some("home") => FieldKind::Home,
-        Some("work") => FieldKind::Work,
+        Some("mobile" | "cell" | "cep") => FieldKind::Mobile,
+        Some("home" | "ev") => FieldKind::Home,
+        // "İş" in lower case keeps the dot of its capital as a combining mark.
+        Some("work" | "iş" | "i\u{307}ş") => FieldKind::Work,
         _ => FieldKind::Other,
     }
 }
@@ -581,5 +594,28 @@ mod tests {
             "International number copied"
         );
         assert_eq!(copied_notice(NumberForm::Display), "Number copied");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(NumberForm::National.label(), "Ulusal");
+            assert_eq!(
+                copied_notice(NumberForm::E164),
+                "Uluslararası numara kopyalandı"
+            );
+            assert_eq!(QrTooBig.to_string(), "Bu kişi bir QR kod için çok büyük.");
+            // The phone's own labels, in either language, give the same card.
+            let numbers = |labels: [&'static str; 3]| {
+                let raw = ["+905321112233", "+905321112234", "+905321112235"];
+                let list: Vec<_> = raw.into_iter().zip(labels.map(Some)).collect();
+                contact_qr("Ada", &list, None).expect("fits").payload
+            };
+            assert_eq!(
+                numbers(["Cep", "Ev", "İş"]),
+                numbers(["Mobile", "Home", "Work"])
+            );
+        });
     }
 }

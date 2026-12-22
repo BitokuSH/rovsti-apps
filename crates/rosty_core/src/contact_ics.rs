@@ -2,6 +2,8 @@
 //! be opened in any calendar app. Every event is an all-day, yearly one that
 //! does not block time. Everything here is pure.
 
+use crate::{lang::pick, say};
+
 use crate::call_log::civil_from_days;
 use crate::contact_dates;
 use crate::contact_edit::{ContactDraft, EventKind};
@@ -36,8 +38,10 @@ pub fn events_of(drafts: &[ContactDraft]) -> Vec<IcsEvent> {
                 continue;
             };
             let (slug, what) = match event.kind {
-                EventKind::Birthday => ("birthday", "birthday".to_owned()),
-                EventKind::Anniversary => ("anniversary", "anniversary".to_owned()),
+                EventKind::Birthday => ("birthday", pick("birthday", "Doğum günü").to_owned()),
+                EventKind::Anniversary => {
+                    ("anniversary", pick("anniversary", "Yıldönümü").to_owned())
+                }
                 _ => ("other", event.title()),
             };
             let md = (date.md.month as u8, date.md.day as u8);
@@ -52,7 +56,7 @@ pub fn events_of(drafts: &[ContactDraft]) -> Vec<IcsEvent> {
             }
             out.push(IcsEvent {
                 uid,
-                summary: format!("{name}'s {what}"),
+                summary: say!("{name}'s {what}", "{what}: {name}"),
                 md,
                 year: date.year,
             });
@@ -110,9 +114,16 @@ pub fn file_name(n: usize, today: (i32, u8, u8)) -> String {
 /// "Saved 3 dates to the calendar file".
 pub fn saved_notice(n: usize) -> String {
     if n == 1 {
-        "Saved 1 date to the calendar file".to_owned()
+        pick(
+            "Saved 1 date to the calendar file",
+            "1 tarih takvim dosyasına kaydedildi",
+        )
+        .to_owned()
     } else {
-        format!("Saved {n} dates to the calendar file")
+        say!(
+            "Saved {n} dates to the calendar file",
+            "{n} tarih takvim dosyasına kaydedildi"
+        )
     }
 }
 
@@ -253,5 +264,42 @@ SUMMARY:Ayşe Yılmaz's birthday\r\nTRANSP:TRANSPARENT\r\nEND:VEVENT\r\nEND:VCAL
         );
         assert_eq!(saved_notice(1), "Saved 1 date to the calendar file");
         assert_eq!(saved_notice(4), "Saved 4 dates to the calendar file");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let mut moved = DraftEvent::new("2020-05-06", EventKind::Custom);
+            moved.label = Some("Taşınma".into());
+            let mut ada = person(
+                7,
+                "Ada",
+                &[
+                    ("1990-03-07", EventKind::Birthday),
+                    ("--06-05", EventKind::Anniversary),
+                ],
+            );
+            ada.events.push(moved);
+            let events = events_of(&[ada]);
+            let names: Vec<_> = events.iter().map(|e| e.summary.as_str()).collect();
+            assert_eq!(
+                names,
+                [
+                    "Doğum günü: Ada Yılmaz",
+                    "Yıldönümü: Ada Yılmaz",
+                    "Taşınma: Ada Yılmaz"
+                ]
+            );
+            // The ids and the calendar's own words are the same in every language.
+            assert_eq!(events[0].uid, "rosty-7-birthday-0307@contacts.local");
+            let text = write(&events, 0);
+            assert!(
+                text.contains("SUMMARY:Doğum günü: Ada Yılmaz\r\n")
+                    && text.contains("RRULE:FREQ=YEARLY\r\n")
+            );
+            assert_eq!(saved_notice(1), "1 tarih takvim dosyasına kaydedildi");
+            assert_eq!(saved_notice(3), "3 tarih takvim dosyasına kaydedildi");
+        });
     }
 }

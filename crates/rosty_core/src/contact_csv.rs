@@ -135,7 +135,7 @@ pub fn write(drafts: &[ContactDraft]) -> String {
         for i in 0..relations {
             match d.relations.get(i) {
                 Some(r) => {
-                    row.push(r.title());
+                    row.push(r.token());
                     row.push(r.name.clone());
                 }
                 None => row.extend([String::new(), String::new()]),
@@ -151,7 +151,7 @@ fn push_fields(row: &mut Vec<String>, list: &[DraftField], count: usize) {
         match list.get(i) {
             Some(f) => {
                 let star = if f.primary { "* " } else { "" };
-                row.push(format!("{star}{}", f.title()));
+                row.push(format!("{star}{}", f.token()));
                 row.push(f.value.clone());
             }
             None => {
@@ -725,5 +725,16 @@ Eve,Ok,\n";
             file_name(12, (2026, 3, 7)),
             "rosty-contacts-12-2026-03-07.csv"
         );
+    }
+
+    #[test]
+    fn the_file_is_the_same_in_turkish() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let text = write(&[full()]);
+            assert_eq!(text, with(Lang::En, || write(&[full()])));
+            assert!(text.contains("* Work") && text.contains("Spouse"));
+            assert_eq!(parse(&text).contacts, vec![full()]);
+        });
     }
 }

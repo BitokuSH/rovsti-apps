@@ -2,6 +2,8 @@
 //! scaled down to at most [`MAX_SIDE`] pixels. Decoding and encoding are the
 //! platform's job; this only decides the rectangle and the output size.
 
+use crate::lang::pick;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -32,9 +34,15 @@ pub struct PhotoPlan {
 /// Why a picked image cannot be a photo, in the owner's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum PhotoError {
-    #[error("That image is empty.")]
+    #[error("{}", pick("That image is empty.", "Bu resim boş."))]
     Empty,
-    #[error("That image is too small for a contact photo.")]
+    #[error(
+        "{}",
+        pick(
+            "That image is too small for a contact photo.",
+            "Bu resim kişi fotoğrafı için çok küçük."
+        )
+    )]
     TooSmall,
 }
 
@@ -354,5 +362,17 @@ mod tests {
             "camera-1700000000123.jpg"
         );
         assert_eq!(camera_file_name(-5), "camera-0.jpg");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(PhotoError::Empty.to_string(), "Bu resim boş.");
+            assert_eq!(
+                PhotoError::TooSmall.to_string(),
+                "Bu resim kişi fotoğrafı için çok küçük."
+            );
+        });
     }
 }

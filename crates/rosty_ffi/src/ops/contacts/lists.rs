@@ -973,7 +973,7 @@ fn recent_lists(req: RecentReq) -> Result<RecentAns, FfiError> {
                 }
             })
             .collect(),
-        clear_viewed: Confirm::of_static(contact_recent::CLEAR_VIEWED),
+        clear_viewed: Confirm::of_static(contact_recent::clear_viewed()),
         window_days: contact_recent::WINDOW_DAYS,
     })
 }

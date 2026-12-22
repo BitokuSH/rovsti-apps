@@ -11,8 +11,9 @@
 //! emails that are present must be well formed.
 
 use std::collections::BTreeSet;
+use std::fmt::{self, Formatter};
 
-use crate::wire::WireContact;
+use crate::{lang::pick, say, wire::WireContact};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -49,6 +50,16 @@ impl FieldKind {
 
     /// What the editor shows on the kind button.
     pub fn title(self) -> &'static str {
+        match self {
+            Self::Mobile => pick("Mobile", "Cep"),
+            Self::Home => pick("Home", "Ev"),
+            Self::Work => pick("Work", "İş"),
+            Self::Custom | Self::Other => pick("Other", "Diğer"),
+        }
+    }
+
+    /// The word files carry (CSV labels), the same in every language.
+    pub(crate) fn token(self) -> &'static str {
         match self {
             Self::Mobile => "Mobile",
             Self::Home => "Home",
@@ -98,6 +109,14 @@ impl DraftField {
             (kind, _) => kind.title().to_owned(),
         }
     }
+
+    /// The label written to a file: [`Self::title`] with the kind's fixed word.
+    pub(crate) fn token(&self) -> String {
+        match (&self.kind, self.label.as_deref().map(str::trim)) {
+            (FieldKind::Custom, Some(label)) if !label.is_empty() => label.to_owned(),
+            (kind, _) => kind.token().to_owned(),
+        }
+    }
 }
 
 /// The kind of a dated event of a contact.
@@ -123,9 +142,9 @@ pub const EVENT_KINDS: [EventKind; 3] = [
 impl EventKind {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Birthday => "Birthday",
-            Self::Anniversary => "Anniversary",
-            Self::Custom | Self::Other => "Other",
+            Self::Birthday => pick("Birthday", "Doğum günü"),
+            Self::Anniversary => pick("Anniversary", "Yıldönümü"),
+            Self::Custom | Self::Other => pick("Other", "Diğer"),
         }
     }
 }
@@ -181,6 +200,25 @@ pub enum RelationKind {
 
 impl RelationKind {
     pub fn title(self) -> &'static str {
+        match self {
+            Self::Spouse => pick("Spouse", "Eş"),
+            Self::Partner => pick("Partner", "Partner"),
+            Self::Child => pick("Child", "Çocuk"),
+            Self::Mother => pick("Mother", "Anne"),
+            Self::Father => pick("Father", "Baba"),
+            Self::Parent => pick("Parent", "Ebeveyn"),
+            Self::Brother => pick("Brother", "Erkek kardeş"),
+            Self::Sister => pick("Sister", "Kız kardeş"),
+            Self::Relative => pick("Relative", "Akraba"),
+            Self::Friend => pick("Friend", "Arkadaş"),
+            Self::Manager => pick("Manager", "Yönetici"),
+            Self::Assistant => pick("Assistant", "Asistan"),
+            Self::Custom => pick("Other", "Diğer"),
+        }
+    }
+
+    /// The word files carry (vCard types, CSV labels), the same in every language.
+    pub(crate) fn token(self) -> &'static str {
         match self {
             Self::Spouse => "Spouse",
             Self::Partner => "Partner",
@@ -248,6 +286,16 @@ impl DraftRelation {
             label.to_owned()
         } else {
             self.kind.title().to_owned()
+        }
+    }
+
+    /// The label written to a file: [`Self::title`] with the kind's fixed word.
+    pub(crate) fn token(&self) -> String {
+        let label = self.label.trim();
+        if self.kind == RelationKind::Custom && !label.is_empty() {
+            label.to_owned()
+        } else {
+            self.kind.token().to_owned()
         }
     }
 }
@@ -337,16 +385,43 @@ pub struct ContactDraft {
     pub account: String,
 }
 
+fn bad_number(index: &usize, f: &mut Formatter<'_>) -> fmt::Result {
+    let n = index + 1;
+    f.write_str(&say!(
+        "Number {n} has no digits.",
+        "{n}. numarada rakam yok."
+    ))
+}
+
+fn bad_email(index: &usize, f: &mut Formatter<'_>) -> fmt::Result {
+    let n = index + 1;
+    f.write_str(&say!(
+        "Email {n} needs an @ and a domain.",
+        "{n}. e-postada @ ve alan adı olmalı."
+    ))
+}
+
+fn bad_date(index: &usize, f: &mut Formatter<'_>) -> fmt::Result {
+    let n = index + 1;
+    f.write_str(&say!(
+        "Date {n} is not a real date.",
+        "{n}. tarih geçerli bir tarih değil."
+    ))
+}
+
 /// Why a draft cannot be saved, in the owner's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum DraftError {
-    #[error("Add a name or an organisation.")]
+    #[error(
+        "{}",
+        pick("Add a name or an organisation.", "Bir ad veya şirket ekleyin.")
+    )]
     NoName,
-    #[error("Number {} has no digits.", .0 + 1)]
+    #[error(fmt = bad_number)]
     BadNumber(usize),
-    #[error("Email {} needs an @ and a domain.", .0 + 1)]
+    #[error(fmt = bad_email)]
     BadEmail(usize),
-    #[error("Date {} is not a real date.", .0 + 1)]
+    #[error(fmt = bad_date)]
     BadDate(usize),
 }
 
@@ -532,7 +607,7 @@ pub struct AccountsPayload {
 /// "Google, a@b.com", or just the account name for an unknown type.
 pub fn account_label(key: &str) -> String {
     if key.is_empty() {
-        return "On this phone".to_owned();
+        return pick("On this phone", "Bu telefonda").to_owned();
     }
     let (kind, name) = key.split_once('|').unwrap_or(("", key));
     match kind {
@@ -545,9 +620,9 @@ pub fn account_label(key: &str) -> String {
 /// "3 contacts · Google, a@b.com".
 pub fn group_subtitle(members: usize, account: Option<&str>) -> String {
     let count = match members {
-        0 => "No contacts".to_owned(),
-        1 => "1 contact".to_owned(),
-        n => format!("{n} contacts"),
+        0 => pick("No contacts", "Kişi yok").to_owned(),
+        1 => pick("1 contact", "1 kişi").to_owned(),
+        n => say!("{n} contacts", "{n} kişi"),
     };
     match account {
         Some(key) => format!("{count} · {}", account_label(key)),
@@ -558,10 +633,15 @@ pub fn group_subtitle(members: usize, account: Option<&str>) -> String {
 /// Tells the owner which contacts can join a group of `account`.
 pub fn group_join_hint(account: &str) -> String {
     if account.is_empty() {
-        "Only contacts saved on this phone can join this group.".to_owned()
+        pick(
+            "Only contacts saved on this phone can join this group.",
+            "Bu gruba yalnızca bu telefonda kayıtlı kişiler katılabilir.",
+        )
+        .to_owned()
     } else {
-        format!(
+        say!(
             "Only contacts saved in {} can join this group.",
+            "Bu gruba yalnızca şu hesapta kayıtlı kişiler katılabilir: {}.",
             account_label(account)
         )
     }
@@ -606,9 +686,15 @@ pub struct GroupsPayload {
 /// Why a group title is refused, in the owner's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum GroupError {
-    #[error("Give the group a name.")]
+    #[error("{}", pick("Give the group a name.", "Gruba bir ad verin."))]
     Empty,
-    #[error("A group with that name already exists.")]
+    #[error(
+        "{}",
+        pick(
+            "A group with that name already exists.",
+            "Bu adda bir grup zaten var."
+        )
+    )]
     Duplicate,
 }
 
@@ -707,9 +793,9 @@ pub fn default_action(is_primary: bool, count: usize) -> Option<(&'static str, b
         return None;
     }
     Some(if is_primary {
-        ("Clear default", true)
+        (pick("Clear default", "Varsayılanı Temizle"), true)
     } else {
-        ("Set as default", false)
+        (pick("Set as default", "Varsayılan Yap"), false)
     })
 }
 
@@ -815,16 +901,23 @@ pub struct MembersPayload {
 /// One-line message for a finished membership change.
 pub fn members_summary(title: &str, done: &MembersPayload) -> String {
     let mut text = match (done.added, done.removed) {
-        (0, 0) => "No changes.".to_owned(),
-        (a, 0) => format!("Added {a} to {title}."),
-        (0, r) => format!("Removed {r} from {title}."),
-        (a, r) => format!("Added {a} to {title} and removed {r}."),
+        (0, 0) => pick("No changes.", "Değişiklik yok.").to_owned(),
+        (a, 0) => say!("Added {a} to {title}.", "{a} kişi eklendi: {title}."),
+        (0, r) => say!("Removed {r} from {title}.", "{r} kişi çıkarıldı: {title}."),
+        (a, r) => say!(
+            "Added {a} to {title} and removed {r}.",
+            "{a} kişi eklendi, {r} kişi çıkarıldı: {title}."
+        ),
     };
     match done.skipped {
         0 => {}
-        1 => text.push_str(" 1 contact is in another account and can't join."),
-        n => text.push_str(&format!(
-            " {n} contacts are in another account and can't join."
+        1 => text.push_str(pick(
+            " 1 contact is in another account and can't join.",
+            " 1 kişi başka bir hesapta olduğu için katılamıyor.",
+        )),
+        n => text.push_str(&say!(
+            " {n} contacts are in another account and can't join.",
+            " {n} kişi başka bir hesapta olduğu için katılamıyor."
         )),
     }
     text
@@ -856,32 +949,52 @@ pub fn change_summary(before: &ContactDraft, after: &ContactDraft) -> Option<Str
     new.clean();
     let mut changes: Vec<String> = Vec::new();
     if (&old.given, &old.family) != (&new.given, &new.family) {
-        changes.push("Name changed".into());
+        changes.push(pick("Name changed", "Ad değiştirildi").into());
     }
     for (a, b, what) in [
-        (&old.org, &new.org, "Company"),
-        (&old.nickname, &new.nickname, "Nickname"),
-        (&old.title, &new.title, "Job title"),
-        (&old.note, &new.note, "Note"),
+        (&old.org, &new.org, pick("Company", "Şirket")),
+        (&old.nickname, &new.nickname, pick("Nickname", "Takma ad")),
+        (&old.title, &new.title, pick("Job title", "Unvan")),
+        (&old.note, &new.note, pick("Note", "Not")),
     ] {
         if a != b {
-            changes.push(format!("{what} changed"));
+            changes.push(say!("{what} changed", "{what} değiştirildi"));
         }
     }
-    list_change(&mut changes, &old.numbers, &new.numbers, "Number");
-    list_change(&mut changes, &old.emails, &new.emails, "Email");
-    list_change(&mut changes, &old.addresses, &new.addresses, "Address");
-    list_change(&mut changes, &old.websites, &new.websites, "Website");
+    list_change(
+        &mut changes,
+        &old.numbers,
+        &new.numbers,
+        pick("Number", "Numara"),
+    );
+    list_change(
+        &mut changes,
+        &old.emails,
+        &new.emails,
+        pick("Email", "E-posta"),
+    );
+    list_change(
+        &mut changes,
+        &old.addresses,
+        &new.addresses,
+        pick("Address", "Adres"),
+    );
+    list_change(
+        &mut changes,
+        &old.websites,
+        &new.websites,
+        pick("Website", "Web sitesi"),
+    );
     event_change(&mut changes, &old.events, &new.events);
     if old.groups != new.groups {
-        changes.push("Groups changed".into());
+        changes.push(pick("Groups changed", "Gruplar değiştirildi").into());
     }
     if old.starred != new.starred {
         changes.push(
             if new.starred {
-                "Added to favorites"
+                pick("Added to favorites", "Favorilere eklendi")
             } else {
-                "Removed from favorites"
+                pick("Removed from favorites", "Favorilerden çıkarıldı")
             }
             .into(),
         );
@@ -889,7 +1002,7 @@ pub fn change_summary(before: &ContactDraft, after: &ContactDraft) -> Option<Str
     match changes.len() {
         0 => None,
         1 => changes.pop(),
-        n => Some(format!("{n} changes")),
+        n => Some(say!("{n} changes", "{n} değişiklik")),
     }
 }
 
@@ -898,9 +1011,9 @@ fn list_change<T: PartialEq>(changes: &mut Vec<String>, old: &[T], new: &[T], wh
         return;
     }
     changes.push(match new.len().cmp(&old.len()) {
-        std::cmp::Ordering::Greater => format!("{what} added"),
-        std::cmp::Ordering::Less => format!("{what} removed"),
-        std::cmp::Ordering::Equal => format!("{what} changed"),
+        std::cmp::Ordering::Greater => say!("{what} added", "{what} eklendi"),
+        std::cmp::Ordering::Less => say!("{what} removed", "{what} kaldırıldı"),
+        std::cmp::Ordering::Equal => say!("{what} changed", "{what} değiştirildi"),
     });
 }
 
@@ -911,21 +1024,29 @@ fn event_change(changes: &mut Vec<String>, old: &[DraftEvent], new: &[DraftEvent
     changes.push(match new.len().cmp(&old.len()) {
         std::cmp::Ordering::Greater => {
             let title = new.iter().find(|e| !old.contains(e)).map(DraftEvent::title);
-            format!("{} added", title.unwrap_or_else(|| "Date".into()))
+            say!(
+                "{} added",
+                "{} eklendi",
+                title.unwrap_or_else(|| pick("Date", "Tarih").into())
+            )
         }
         std::cmp::Ordering::Less => {
             let title = old.iter().find(|e| !new.contains(e)).map(DraftEvent::title);
-            format!("{} removed", title.unwrap_or_else(|| "Date".into()))
+            say!(
+                "{} removed",
+                "{} kaldırıldı",
+                title.unwrap_or_else(|| pick("Date", "Tarih").into())
+            )
         }
-        std::cmp::Ordering::Equal => "Date changed".into(),
+        std::cmp::Ordering::Equal => pick("Date changed", "Tarih değiştirildi").into(),
     });
 }
 
 /// The pill after a save: "Saved · Number added", or "Saved." without a summary.
 pub fn saved_notice(summary: Option<String>) -> String {
     match summary {
-        Some(text) => format!("Saved · {text}"),
-        None => "Saved.".into(),
+        Some(text) => say!("Saved · {text}", "Kaydedildi · {text}"),
+        None => pick("Saved.", "Kaydedildi.").into(),
     }
 }
 
@@ -963,13 +1084,20 @@ impl Addition {
     }
 }
 
+fn already_there(name: &str, f: &mut Formatter<'_>) -> fmt::Result {
+    f.write_str(&say!(
+        "{name} already has this",
+        "Bu bilgi zaten kayıtlı: {name}"
+    ))
+}
+
 /// Why nothing was added to a contact.
 #[derive(Debug, PartialEq, Eq, Error)]
 pub enum AddError {
     /// The named contact already has every detail.
-    #[error("{0} already has this")]
+    #[error(fmt = already_there)]
     AlreadyThere(String),
-    #[error("Nothing to add")]
+    #[error("{}", pick("Nothing to add", "Eklenecek bir şey yok"))]
     Empty,
 }
 
@@ -1030,13 +1158,13 @@ pub fn add_to_existing(
 pub fn added_notice(name: &str, add: &Addition, n: usize) -> String {
     if n == 1 {
         let what = match (add.numbers.is_empty(), add.emails.is_empty()) {
-            (false, true) => "Number",
-            (true, false) => "Email",
-            _ => "Detail",
+            (false, true) => pick("Number", "Numara"),
+            (true, false) => pick("Email", "E-posta"),
+            _ => pick("Detail", "Bilgi"),
         };
-        format!("{what} added to {name}")
+        say!("{what} added to {name}", "{what} eklendi: {name}")
     } else {
-        format!("{n} details added to {name}")
+        say!("{n} details added to {name}", "{n} bilgi eklendi: {name}")
     }
 }
 
@@ -1936,5 +2064,94 @@ mod tests {
             relation_tap(" Nobody ", &all),
             RelationTap::Search("Nobody".into())
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(FieldKind::Home.title(), "Ev");
+            assert_eq!(FieldKind::Home.token(), "Home");
+            assert_eq!(EventKind::Anniversary.title(), "Yıldönümü");
+            assert_eq!(
+                DraftRelation::new("Can", RelationKind::Spouse).row_text(),
+                "Eş · Can"
+            );
+            for kind in RELATION_KINDS {
+                assert_eq!(kind.token(), with(Lang::En, || kind.title()));
+            }
+            assert_eq!(
+                DraftError::BadNumber(1).to_string(),
+                "2. numarada rakam yok."
+            );
+            assert_eq!(
+                DraftError::BadEmail(0).to_string(),
+                "1. e-postada @ ve alan adı olmalı."
+            );
+            assert_eq!(
+                DraftError::BadDate(0).to_string(),
+                "1. tarih geçerli bir tarih değil."
+            );
+            assert_eq!(GroupError::Empty.to_string(), "Gruba bir ad verin.");
+            assert_eq!(
+                AddError::AlreadyThere("Ayşe".into()).to_string(),
+                "Bu bilgi zaten kayıtlı: Ayşe"
+            );
+            assert_eq!(group_subtitle(3, Some("")), "3 kişi · Bu telefonda");
+            assert_eq!(group_subtitle(0, None), "Kişi yok");
+            assert_eq!(
+                group_join_hint("com.google|a@b.com"),
+                "Bu gruba yalnızca şu hesapta kayıtlı kişiler katılabilir: Google, a@b.com."
+            );
+            let done = |added, removed, skipped| {
+                members_summary(
+                    "Aile",
+                    &MembersPayload {
+                        added,
+                        removed,
+                        skipped,
+                    },
+                )
+            };
+            assert_eq!(done(0, 0, 0), "Değişiklik yok.");
+            assert_eq!(
+                done(2, 0, 1),
+                "2 kişi eklendi: Aile. 1 kişi başka bir hesapta olduğu için katılamıyor."
+            );
+            assert_eq!(done(0, 1, 0), "1 kişi çıkarıldı: Aile.");
+            assert_eq!(
+                done(2, 1, 3),
+                "2 kişi eklendi, 1 kişi çıkarıldı: Aile. 3 kişi başka bir hesapta olduğu için katılamıyor."
+            );
+            let before = ContactDraft {
+                given: "Ada".into(),
+                ..ContactDraft::default()
+            };
+            let mut after = before.clone();
+            after
+                .numbers
+                .push(DraftField::new("0555 111 22 33", FieldKind::Mobile));
+            let said = |after: &ContactDraft| saved_notice(change_summary(&before, after));
+            assert_eq!(said(&after), "Kaydedildi · Numara eklendi");
+            after.org = "X".into();
+            assert_eq!(said(&after), "Kaydedildi · 2 değişiklik");
+            let mut dated = before.clone();
+            dated
+                .events
+                .push(DraftEvent::new("1990-03-07", EventKind::Birthday));
+            assert_eq!(said(&dated), "Kaydedildi · Doğum günü eklendi");
+            assert_eq!(
+                change_summary(&dated, &before).as_deref(),
+                Some("Doğum günü kaldırıldı")
+            );
+            assert_eq!(saved_notice(None), "Kaydedildi.");
+            let number = Addition {
+                numbers: vec!["1".into()],
+                emails: vec![],
+            };
+            assert_eq!(added_notice("Ayşe", &number, 1), "Numara eklendi: Ayşe");
+            assert_eq!(added_notice("Ayşe", &number, 2), "2 bilgi eklendi: Ayşe");
+            assert_eq!(default_action(true, 2), Some(("Varsayılanı Temizle", true)));
+        });
     }
 }

@@ -3,6 +3,8 @@
 //! [`recents::history_text`](crate::recents::history_text); this module only
 //! holds the limits, the header and the permission text.
 
+use crate::{lang::pick, say};
+
 use crate::{
     contacts_view::recent_when,
     recents::{HistoryLine, LocaleTime, history_text},
@@ -17,8 +19,8 @@ pub const PULL_LIMIT: usize = 500;
 pub fn summary(lines: &[HistoryLine]) -> Option<String> {
     match lines.len() {
         0 => None,
-        1 => Some("1 call".to_owned()),
-        n => Some(format!("{n} calls")),
+        1 => Some(pick("1 call", "1 arama").to_owned()),
+        n => Some(say!("{n} calls", "{n} arama")),
     }
 }
 
@@ -27,12 +29,15 @@ pub fn summary_at(lines: &[HistoryLine], now_ms: i64, tz_offset_s: i32) -> Optio
     let count = summary(lines)?;
     let newest = lines.iter().map(|l| l.date_ms).max()?;
     let when = recent_when(newest, now_ms, tz_offset_s);
-    let when = if when == "Today" || when == "Yesterday" {
+    let when = if when == pick("Today", "Bugün") || when == pick("Yesterday", "Dün") {
         when.to_lowercase()
     } else {
         when
     };
-    Some(format!("{count}, last call {when}"))
+    Some(say!(
+        "{count}, last call {when}",
+        "{count}, son arama {when}"
+    ))
 }
 
 /// Title and detail of the lines the card shows: the newest [`CARD_LIMIT`].
@@ -51,8 +56,14 @@ pub fn history_rows(
 /// Title and body of the call-log permission prompt.
 pub fn permission_text() -> (&'static str, &'static str) {
     (
-        "Show calls with this contact?",
-        "Rosty Contacts reads your call log on this phone only.",
+        pick(
+            "Show calls with this contact?",
+            "Bu kişiyle yapılan aramalar gösterilsin mi?",
+        ),
+        pick(
+            "Rosty Contacts reads your call log on this phone only.",
+            "Rosty Kişiler arama kaydınızı yalnızca bu telefonda okur.",
+        ),
     )
 }
 
@@ -121,5 +132,28 @@ mod tests {
         let (title, body) = permission_text();
         assert_eq!(title, "Show calls with this contact?");
         assert!(body.contains("this phone only"));
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(summary(&[line(1, NOW)]).as_deref(), Some("1 arama"));
+            let two = [line(1, NOW), line(2, NOW - DAY_MS)];
+            assert_eq!(
+                summary_at(&two, NOW, 0).as_deref(),
+                Some("2 arama, son arama bugün")
+            );
+            assert_eq!(
+                summary_at(&two[1..], NOW, 0).as_deref(),
+                Some("1 arama, son arama dün")
+            );
+            let old = [line(1, NOW - 3 * DAY_MS)];
+            assert_eq!(
+                summary_at(&old, NOW, 0).as_deref(),
+                Some("1 arama, son arama 3 gün önce")
+            );
+            assert!(permission_text().0.ends_with("gösterilsin mi?"));
+        });
     }
 }

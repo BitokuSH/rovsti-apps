@@ -3,6 +3,8 @@
 //!
 //! Pure: the platform decodes the picked image and passes 8-bit luma.
 
+use crate::lang::pick;
+
 use crate::contact_dates;
 use crate::contact_edit::{ContactDraft, DraftEvent, DraftField, EventKind, FieldKind};
 use crate::vcard;
@@ -100,11 +102,11 @@ pub fn parse_payload(text: &str) -> Scanned {
 /// The pill for a scan result.
 pub fn scan_notice(s: &Scanned) -> &'static str {
     match s {
-        Scanned::Cards(cards) if cards.len() == 1 => "Contact found",
-        Scanned::Cards(_) => "Contacts found",
-        Scanned::Number(_) => "Phone number found",
-        Scanned::Email(_) => "Email address found",
-        Scanned::Nothing => "No contact in this picture",
+        Scanned::Cards(cards) if cards.len() == 1 => pick("Contact found", "Kişi bulundu"),
+        Scanned::Cards(_) => pick("Contacts found", "Kişiler bulundu"),
+        Scanned::Number(_) => pick("Phone number found", "Telefon numarası bulundu"),
+        Scanned::Email(_) => pick("Email address found", "E-posta adresi bulundu"),
+        Scanned::Nothing => pick("No contact in this picture", "Bu resimde kişi yok"),
     }
 }
 
@@ -130,11 +132,22 @@ pub fn parse_pasted(text: &str) -> Scanned {
 /// The pill for a pasted text.
 pub fn paste_notice(s: &Scanned) -> &'static str {
     match s {
-        Scanned::Cards(cards) if cards.len() == 1 => "Contact found on the clipboard",
-        Scanned::Cards(_) => "Contacts found on the clipboard",
-        Scanned::Number(_) => "Phone number found on the clipboard",
-        Scanned::Email(_) => "Email address found on the clipboard",
-        Scanned::Nothing => "Nothing to add on the clipboard",
+        Scanned::Cards(cards) if cards.len() == 1 => {
+            pick("Contact found on the clipboard", "Panoda kişi bulundu")
+        }
+        Scanned::Cards(_) => pick("Contacts found on the clipboard", "Panoda kişiler bulundu"),
+        Scanned::Number(_) => pick(
+            "Phone number found on the clipboard",
+            "Panoda telefon numarası bulundu",
+        ),
+        Scanned::Email(_) => pick(
+            "Email address found on the clipboard",
+            "Panoda e-posta adresi bulundu",
+        ),
+        Scanned::Nothing => pick(
+            "Nothing to add on the clipboard",
+            "Panoda eklenecek bir şey yok",
+        ),
     }
 }
 
@@ -146,6 +159,8 @@ fn is_label(word: &str) -> bool {
     matches!(
         word.trim_end_matches(':').to_ascii_lowercase().as_str(),
         "tel" | "phone" | "mobile" | "cell" | "gsm" | "e-mail" | "email" | "mail" | "name"
+        // The same words in Turkish, as our own shared text writes them.
+        | "telefon" | "cep" | "e-posta" | "eposta" | "ad" | "isim" | "İsim"
     )
 }
 
@@ -527,5 +542,32 @@ BEGIN:VCARD\nVERSION:3.0\nFN:Alan Turing\nN:Turing;Alan;;;\nEMAIL:alan@example.c
         );
         let text = "BEGIN:VCARD\nVERSION:3.0\nFN:Ada Lovelace\nN:Lovelace;Ada;;;\nEND:VCARD";
         assert!(matches!(parse_pasted(text), Scanned::Cards(_)));
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(scan_notice(&Scanned::Nothing), "Bu resimde kişi yok");
+            assert_eq!(
+                paste_notice(&Scanned::Email(String::new())),
+                "Panoda e-posta adresi bulundu"
+            );
+            // The text a contact is shared as reads back without its label in the name.
+            let mut ada = ContactDraft {
+                given: "Ada".into(),
+                ..ContactDraft::default()
+            };
+            ada.numbers = vec![DraftField::new("+90 532 111 22 33", FieldKind::Mobile)];
+            let text = crate::contact_select::full_text(&ada);
+            let Scanned::Cards(cards) = parse_pasted(&text) else {
+                panic!("{text}")
+            };
+            assert_eq!(
+                (cards[0].given.as_str(), cards[0].family.as_str()),
+                ("Ada", "")
+            );
+            assert_eq!(cards[0].numbers[0].value, "+90 532 111 22 33");
+        });
     }
 }

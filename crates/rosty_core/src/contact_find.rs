@@ -2,6 +2,8 @@
 //! email and website. Names and numbers are covered by [`crate::search`]; this
 //! index backs the "In details" section under them.
 
+use crate::lang::pick;
+
 use crate::contact_edit::ContactDraft;
 use crate::search::fold;
 
@@ -27,15 +29,15 @@ pub enum DeepField {
 impl DeepField {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Company => "Company",
-            Self::JobTitle => "Job title",
-            Self::Nickname => "Nickname",
-            Self::PhoneticName => "Phonetic name",
-            Self::Relation => "Relative",
-            Self::Note => "Note",
-            Self::Address => "Address",
-            Self::Email => "Email",
-            Self::Website => "Website",
+            Self::Company => pick("Company", "Şirket"),
+            Self::JobTitle => pick("Job title", "Unvan"),
+            Self::Nickname => pick("Nickname", "Takma ad"),
+            Self::PhoneticName => pick("Phonetic name", "Fonetik ad"),
+            Self::Relation => pick("Relative", "İlgili kişi"),
+            Self::Note => pick("Note", "Not"),
+            Self::Address => pick("Address", "Adres"),
+            Self::Email => pick("Email", "E-posta"),
+            Self::Website => pick("Website", "Web sitesi"),
         }
     }
 }
@@ -346,5 +348,14 @@ mod tests {
         d.note = format!("{} straße {}", "ß".repeat(40), "y".repeat(40));
         let hit = one(d, "strasse").expect("hit");
         assert!(hit.snippet.contains("straße"));
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(DeepField::JobTitle.label(), "Unvan");
+            assert_eq!(DeepField::Relation.label(), "İlgili kişi");
+        });
     }
 }
