@@ -2,13 +2,17 @@
 //!
 //! No GPUI and no I/O: [`LinkModel::apply`] takes an [`Input`] (a tap, a pasted
 //! text, a gateway answer) and returns the [`Effect`]s the view must run. The
-//! first screen has exactly two options: [`OPTION_LINK_NEW`] and
-//! [`OPTION_CONNECT_EXISTING`].
+//! first screen has exactly two options: [`option_link_new`] and
+//! [`option_connect_existing`].
 
 pub use super::link::{LINK_FILE, StoredLink};
+use rosty_core::{
+    lang::{self, Lang, pick},
+    say,
+};
 use rosty_wa_proto::{
     AppId, ConnectKey, CreateInstance, CreatedInstance, GatewayEvent, GatewayUrl, InstanceState,
-    InstanceStatus, IssuedKey, KeyInfo, LinkRequest,
+    InstanceStatus, IssuedKey, KeyError, KeyInfo, LinkError, LinkRequest, UrlError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -17,13 +21,95 @@ use serde::{Deserialize, Serialize};
 /// emulator reaches a gateway on the host as `http://10.0.2.2:8787`.)
 pub const DEFAULT_GATEWAY_URL: &str = "https://rosty.erdemdev.tr";
 
-pub const OPTION_LINK_NEW: &str = "Link WhatsApp for the first time";
-pub const OPTION_CONNECT_EXISTING: &str = "Connect to an existing instance";
-pub const ACTION_SHOW_KEY: &str = "Show connect key";
-pub const ACTION_UNLINK: &str = "Unlink this app";
+pub fn option_link_new() -> &'static str {
+    pick(
+        "Link WhatsApp for the first time",
+        "WhatsApp'ı İlk Kez Bağla",
+    )
+}
 
-pub const MSG_KEY_REJECTED: &str = "This key was revoked or is wrong";
-pub const MSG_BANNED: &str = "WhatsApp has banned this account from linked devices.";
+pub fn option_connect_existing() -> &'static str {
+    pick(
+        "Connect to an existing instance",
+        "Mevcut Bir Oturuma Bağlan",
+    )
+}
+
+pub fn action_show_key() -> &'static str {
+    pick("Show connect key", "Bağlantı Anahtarını Göster")
+}
+
+pub fn action_unlink() -> &'static str {
+    pick("Unlink this app", "Bu Uygulamanın Bağlantısını Kaldır")
+}
+
+fn msg_key_rejected() -> &'static str {
+    pick(
+        "This key was revoked or is wrong",
+        "Bu anahtar geçersiz kılınmış veya yanlış",
+    )
+}
+
+fn msg_banned() -> &'static str {
+    pick(
+        "WhatsApp has banned this account from linked devices.",
+        "WhatsApp bu hesabın bağlı cihaz kullanmasını yasakladı.",
+    )
+}
+
+/// Why a typed gateway address was refused, for the "failed" page.
+fn url_problem(error: &UrlError) -> String {
+    if lang::current() == Lang::En {
+        return error.to_string();
+    }
+    match error {
+        UrlError::Empty => "Ağ geçidi adresi boş".to_owned(),
+        UrlError::MissingScheme => "Ağ geçidi adresi https:// ile başlamalı".to_owned(),
+        UrlError::UnsupportedScheme(scheme) => {
+            format!("{scheme:?} desteklenmiyor; https kullanın")
+        }
+        UrlError::EmptyHost => "Ağ geçidi adresinde sunucu adı yok".to_owned(),
+        UrlError::InvalidPort => "Ağ geçidi adresindeki bağlantı noktası geçersiz".to_owned(),
+        UrlError::UnexpectedPart => {
+            "Ağ geçidi adresi yalnızca https://, sunucu adı ve bağlantı noktasından oluşmalı"
+                .to_owned()
+        }
+        UrlError::InsecureHost(host) => {
+            format!(
+                "http yalnızca yerel ağda kullanılabilir; şu sunucu için https kullanın: {host:?}"
+            )
+        }
+    }
+}
+
+/// Why a pasted connect key was refused, for the "failed" page.
+fn key_problem(error: &KeyError) -> String {
+    if lang::current() == Lang::En {
+        return error.to_string();
+    }
+    match error {
+        KeyError::MissingPrefix => "Bağlantı anahtarı \"rwk_\" ile başlamalı".to_owned(),
+        KeyError::BadLength(n) => {
+            format!("Bağlantı anahtarının uzunluğu yanlış ({n} karakter)")
+        }
+        KeyError::BadEncoding | KeyError::BadHash => {
+            "Bağlantı anahtarında geçersiz karakterler var".to_owned()
+        }
+    }
+}
+
+/// Why a typed phone number was refused, for the "failed" page.
+fn number_problem(error: &LinkError) -> String {
+    if lang::current() == Lang::En {
+        return error.to_string();
+    }
+    match error {
+        LinkError::Number(_) => "Bu geçerli bir telefon numarası değil".to_owned(),
+        LinkError::MissingCountryCode => {
+            "Telefon numarası ülke koduyla yazılmalı, örneğin +90 532 …".to_owned()
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -184,18 +270,18 @@ fn app_name(app: AppId) -> &'static str {
 /// "never used", "just now", "5 min ago", "3 h ago", "2 d ago".
 pub fn last_used_text(last_used_ms: Option<i64>, now_ms: i64) -> String {
     let Some(then) = last_used_ms else {
-        return "never used".to_owned();
+        return pick("never used", "hiç kullanılmadı").to_owned();
     };
     let minutes = (now_ms - then).max(0) / 60_000;
     match minutes {
-        0 => "just now".to_owned(),
-        1..=59 => format!("{minutes} min ago"),
-        60..=1439 => format!("{} h ago", minutes / 60),
-        _ => format!("{} d ago", minutes / 1440),
+        0 => pick("just now", "az önce").to_owned(),
+        1..=59 => say!("{minutes} min ago", "{minutes} dk önce"),
+        60..=1439 => say!("{} h ago", "{} sa önce", minutes / 60),
+        _ => say!("{} d ago", "{} gün önce", minutes / 1440),
     }
 }
 
-/// The label of a key minted for sharing, as the key list shows it.
+/// The label of a key minted for sharing. It is sent to the gateway and stored there, so it stays English.
 pub fn share_label(app: AppId) -> String {
     format!("{} share", app_name(app))
 }
@@ -351,7 +437,7 @@ impl LinkModel {
                         self.gateway_url = url.as_str();
                         self.screen = Screen::Choose;
                     }
-                    Err(error) => self.screen = failed(error.to_string(), Screen::EnterUrl),
+                    Err(error) => self.screen = failed(url_problem(&error), Screen::EnterUrl),
                 }
                 Vec::new()
             }
@@ -364,7 +450,7 @@ impl LinkModel {
                 match request.pair_phone() {
                     Ok(_) => self.create(request),
                     Err(error) => {
-                        self.screen = failed(error.to_string(), back);
+                        self.screen = failed(number_problem(&error), back);
                         Vec::new()
                     }
                 }
@@ -381,7 +467,7 @@ impl LinkModel {
                     })]
                 }
                 Err(error) => {
-                    self.screen = failed(error.to_string(), Screen::PasteKey);
+                    self.screen = failed(key_problem(&error), Screen::PasteKey);
                     Vec::new()
                 }
             },
@@ -390,12 +476,12 @@ impl LinkModel {
             Input::Event(event) => self.event(event),
             Input::Unauthorized => {
                 if self.pending_key.take().is_some() {
-                    self.screen = failed(MSG_KEY_REJECTED, Screen::PasteKey);
+                    self.screen = failed(msg_key_rejected(), Screen::PasteKey);
                     Vec::new()
                 } else {
                     // The saved key stopped working: the link is useless.
                     self.drop_link();
-                    self.screen = failed(MSG_KEY_REJECTED, Screen::Choose);
+                    self.screen = failed(msg_key_rejected(), Screen::Choose);
                     vec![Effect::Forget]
                 }
             }
@@ -557,7 +643,7 @@ impl LinkModel {
             return Vec::new();
         };
         if let Err(error) = request.pair_phone() {
-            self.screen = failed(error.to_string(), Screen::LoggedOut);
+            self.screen = failed(number_problem(&error), Screen::LoggedOut);
             return Vec::new();
         }
         self.relinking = true;
@@ -579,7 +665,11 @@ impl LinkModel {
     fn created(&mut self, created: CreatedInstance) -> Vec<Effect> {
         if let Err(error) = ConnectKey::parse(&created.key) {
             self.screen = failed(
-                format!("The gateway sent a bad key: {error}"),
+                say!(
+                    "The gateway sent a bad key: {}",
+                    "Ağ geçidi hatalı bir anahtar gönderdi: {}",
+                    key_problem(&error)
+                ),
                 Screen::Choose,
             );
             return Vec::new();
@@ -613,7 +703,7 @@ impl LinkModel {
         // LoggedOut keeps the link: the page offers "Link again".
         if status.state == InstanceState::Banned {
             self.drop_link();
-            self.screen = failed(MSG_BANNED, Screen::Choose);
+            self.screen = failed(msg_banned(), Screen::Choose);
             return vec![Effect::Forget];
         }
         self.show_status(status);
@@ -643,7 +733,7 @@ impl LinkModel {
                 }
                 InstanceState::Banned => {
                     self.drop_link();
-                    self.screen = failed(MSG_BANNED, Screen::Choose);
+                    self.screen = failed(msg_banned(), Screen::Choose);
                     vec![Effect::Forget]
                 }
                 _ => {
@@ -726,8 +816,8 @@ mod tests {
 
     #[test]
     fn the_first_screen_offers_exactly_two_options() {
-        assert_eq!(OPTION_LINK_NEW, "Link WhatsApp for the first time");
-        assert_eq!(OPTION_CONNECT_EXISTING, "Connect to an existing instance");
+        assert_eq!(option_link_new(), "Link WhatsApp for the first time");
+        assert_eq!(option_connect_existing(), "Connect to an existing instance");
         assert_eq!(model().screen, Screen::Choose);
         assert_eq!(
             model().apply(Input::ChooseLinkNew).len()
@@ -1445,5 +1535,55 @@ mod tests {
             serde_json::to_value(Effect::Forget).unwrap(),
             serde_json::json!({"kind": "forget"})
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        rosty_core::lang::with(rosty_core::lang::Lang::Tr, || {
+            let ago = |ms: i64| last_used_text(Some(0), ms);
+            assert_eq!(last_used_text(None, 0), "hiç kullanılmadı");
+            assert_eq!(
+                [0, 300_000, 10_800_000, 172_800_000].map(ago),
+                ["az önce", "5 dk önce", "3 sa önce", "2 gün önce"]
+            );
+            let error_after = |input: Input| {
+                let mut m = LinkModel::new(AppId::Phone, None);
+                m.apply(input);
+                match m.screen {
+                    Screen::Failed { message, .. } => message,
+                    other => panic!("expected Failed, got {other:?}"),
+                }
+            };
+            assert_eq!(
+                error_after(Input::UrlEntered(String::new())),
+                "Ağ geçidi adresi boş"
+            );
+            assert_eq!(
+                error_after(Input::UrlEntered("ftp://x".into())),
+                "\"ftp\" desteklenmiyor; https kullanın"
+            );
+            assert_eq!(
+                error_after(Input::UrlEntered("http://wa.example.com".into())),
+                "http yalnızca yerel ağda kullanılabilir; şu sunucu için https kullanın: \"wa.example.com\""
+            );
+            assert_eq!(
+                error_after(Input::KeyPasted("nope".into())),
+                "Bağlantı anahtarı \"rwk_\" ile başlamalı"
+            );
+            assert_eq!(
+                error_after(Input::KeyPasted("rwk_a".into())),
+                "Bağlantı anahtarının uzunluğu yanlış (5 karakter)"
+            );
+            assert_eq!(
+                error_after(Input::PhoneEntered("0532 111 22 33".into())),
+                "Telefon numarası ülke koduyla yazılmalı, örneğin +90 532 …"
+            );
+            assert_eq!(
+                error_after(Input::Unauthorized),
+                "Bu anahtar geçersiz kılınmış veya yanlış"
+            );
+            // Stored on the gateway, so the same in every language.
+            assert_eq!(share_label(AppId::Messages), "Messages share");
+        });
     }
 }

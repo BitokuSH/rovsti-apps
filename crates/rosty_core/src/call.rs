@@ -5,7 +5,9 @@
 //! [`format_elapsed`], [`caller_label`] and [`status_text`] (AD-7).
 
 use crate::audio::{Diff, EndpointList, EndpointTracker};
+use crate::lang::pick;
 use crate::phone_number::PhoneNumber;
+use crate::say;
 use crate::scene::SceneDiff;
 use crate::small_text::SmallText;
 pub use crate::wire::{AudioRoute, DisconnectCause};
@@ -306,7 +308,7 @@ pub fn caller_label<'a>(
     }
     let raw = number_raw.trim();
     if hidden || raw.is_empty() {
-        return Cow::Borrowed("Unknown");
+        return Cow::Borrowed(pick("Unknown", "Bilinmeyen"));
     }
     match PhoneNumber::parse(raw) {
         Ok(number) => Cow::Owned(format_number(&number)),
@@ -328,12 +330,12 @@ pub fn is_missed(cause: DisconnectCause) -> bool {
 
 /// "Missed call from {caller}": shown for a moment where "Incoming call" was.
 pub fn missed_headline(caller: &str) -> String {
-    format!("Missed call from {caller}")
+    say!("Missed call from {caller}", "Cevapsız arama: {caller}")
 }
 
 /// What TalkBack announces when the Incoming Call screen appears.
 pub fn incoming_announcement(caller: &str) -> String {
-    format!("Incoming call from {caller}")
+    say!("Incoming call from {caller}", "Gelen arama: {caller}")
 }
 
 /// The status line under the caller name.
@@ -367,8 +369,8 @@ impl StatusText {
 
 pub fn status_text(state: CallState, now_ms: i64, connect_time_ms: i64) -> StatusText {
     let (headline, reason) = match state {
-        CallState::Dialing => (Headline::Static("Calling..."), None),
-        CallState::Ringing => (Headline::Static("Incoming call"), None),
+        CallState::Dialing => (Headline::Static(pick("Calling...", "Aranıyor...")), None),
+        CallState::Ringing => (Headline::Static(pick("Incoming call", "Gelen arama")), None),
         CallState::Active => {
             let timer = if connect_time_ms > 0 {
                 format_elapsed(now_ms, connect_time_ms)
@@ -378,18 +380,25 @@ pub fn status_text(state: CallState, now_ms: i64, connect_time_ms: i64) -> Statu
             };
             (Headline::Elapsed(timer), None)
         }
-        CallState::Holding => (Headline::Static("On hold"), None),
+        CallState::Holding => (Headline::Static(pick("On hold", "Beklemede")), None),
         CallState::Disconnected { cause } => match cause {
-            DisconnectCause::Busy => (Headline::Static("Call failed"), Some("Number busy")),
-            DisconnectCause::OutOfService => {
-                (Headline::Static("Call failed"), Some("Out of service"))
-            }
-            DisconnectCause::Unreachable => (
-                Headline::Static("Call failed"),
-                Some("Number not reachable"),
+            DisconnectCause::Busy => (
+                Headline::Static(pick("Call failed", "Arama başarısız")),
+                Some(pick("Number busy", "Numara meşgul")),
             ),
-            DisconnectCause::Error => (Headline::Static("Call failed"), None),
-            _ => (Headline::Static("Call ended"), None),
+            DisconnectCause::OutOfService => (
+                Headline::Static(pick("Call failed", "Arama başarısız")),
+                Some(pick("Out of service", "Hizmet dışı")),
+            ),
+            DisconnectCause::Unreachable => (
+                Headline::Static(pick("Call failed", "Arama başarısız")),
+                Some(pick("Number not reachable", "Numaraya ulaşılamıyor")),
+            ),
+            DisconnectCause::Error => (
+                Headline::Static(pick("Call failed", "Arama başarısız")),
+                None,
+            ),
+            _ => (Headline::Static(pick("Call ended", "Arama bitti")), None),
         },
         CallState::Unknown => (Headline::Static(""), None),
     };
@@ -402,9 +411,9 @@ pub fn after_call_text(who: &str, talk_s: u64) -> String {
     let time = crate::call_log::format_duration(talk_s);
     let who = who.trim();
     if who.is_empty() {
-        format!("Call ended, {time}")
+        say!("Call ended, {time}", "Arama bitti, {time}")
     } else {
-        format!("Call with {who}, {time}")
+        say!("Call with {who}, {time}", "{who} ile arama, {time}")
     }
 }
 
@@ -874,5 +883,34 @@ mod tests {
         );
         assert_eq!(after_call_text("  ", 272), "Call ended, 4:32");
         assert_eq!(after_call_text("", 0), "Call ended, 0:00");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            assert_eq!(caller_label(None, "", true), "Bilinmeyen");
+            assert_eq!(missed_headline("Ayşe"), "Cevapsız arama: Ayşe");
+            assert_eq!(incoming_announcement("Ayşe"), "Gelen arama: Ayşe");
+            assert_eq!(after_call_text("Ayşe", 272), "Ayşe ile arama, 4:32");
+            assert_eq!(after_call_text("", 272), "Arama bitti, 4:32");
+            let shown = |state| {
+                let text = status_text(state, T0, 0);
+                (text.headline().to_owned(), text.reason())
+            };
+            let ended = |cause| shown(CallState::Disconnected { cause });
+            assert_eq!(shown(CallState::Dialing).0, "Aranıyor...");
+            assert_eq!(shown(CallState::Ringing).0, "Gelen arama");
+            assert_eq!(shown(CallState::Holding).0, "Beklemede");
+            assert_eq!(ended(DisconnectCause::Local).0, "Arama bitti");
+            assert_eq!(
+                ended(DisconnectCause::Busy),
+                ("Arama başarısız".to_owned(), Some("Numara meşgul"))
+            );
+            assert_eq!(ended(DisconnectCause::OutOfService).1, Some("Hizmet dışı"));
+            assert_eq!(
+                ended(DisconnectCause::Unreachable).1,
+                Some("Numaraya ulaşılamıyor")
+            );
+        });
     }
 }

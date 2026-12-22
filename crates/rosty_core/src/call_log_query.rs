@@ -1,5 +1,7 @@
 //! Recents search, filters and CSV export. Pure logic, no platform types.
 
+use crate::lang::{self, Lang, pick};
+use crate::say;
 use std::collections::BTreeSet;
 
 use crate::call_log::{CallType, EntryRef, RecentsRow, civil_from_days, format_duration};
@@ -38,12 +40,12 @@ impl RecentsFilter {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Missed => "Missed",
-            Self::Incoming => "Incoming",
-            Self::Outgoing => "Outgoing",
+            Self::All => pick("All", "Tümü"),
+            Self::Missed => pick("Missed", "Cevapsız"),
+            Self::Incoming => pick("Incoming", "Gelen"),
+            Self::Outgoing => pick("Outgoing", "Giden"),
             Self::WhatsApp => "WhatsApp",
-            Self::WithNotes => "Notes",
+            Self::WithNotes => pick("Notes", "Notlu"),
         }
     }
 
@@ -261,41 +263,55 @@ pub fn select_share_text(
 /// Title and message of the block confirmation for `n` numbers.
 pub fn select_block_text(n: usize) -> (String, String) {
     let title = if n == 1 {
-        "Block this number?".to_owned()
+        pick("Block this number?", "Bu numara engellensin mi?").to_owned()
     } else {
-        format!("Block {n} numbers?")
+        say!("Block {n} numbers?", "{n} numara engellensin mi?")
     };
     (
         title,
-        "Calls and messages from them will be blocked on this phone.".to_owned(),
+        pick(
+            "Calls and messages from them will be blocked on this phone.",
+            "Gelen aramalar ve mesajlar bu telefonda engellenecek.",
+        )
+        .to_owned(),
     )
 }
 
 /// Pill text when the selection has no number to block or share.
-pub const fn select_nothing_callable_text() -> &'static str {
-    "No numbers to block or share"
+pub fn select_nothing_callable_text() -> &'static str {
+    pick(
+        "No numbers to block or share",
+        "Engellenecek veya paylaşılacak numara yok",
+    )
 }
 
 /// Title of the select-mode header.
 pub fn select_title(n: usize) -> String {
     if n == 0 {
-        "Select calls".to_owned()
+        pick("Select calls", "Arama Seç").to_owned()
     } else {
-        format!("{n} selected")
+        say!("{n} selected", "{n} seçili")
     }
 }
 
 /// Title and body of the confirm for deleting `rows` rows holding `calls` calls.
 pub fn delete_selected_text(rows: usize, calls: u32) -> (String, String) {
     let title = if rows == 1 {
-        "Delete this row?".to_owned()
+        pick("Delete this row?", "Bu satır silinsin mi?").to_owned()
     } else {
-        format!("Delete {rows} rows?")
+        say!("Delete {rows} rows?", "{rows} satır silinsin mi?")
     };
     let body = if calls == 1 {
-        "1 call will be removed from this phone's call log.".to_owned()
+        pick(
+            "1 call will be removed from this phone's call log.",
+            "1 arama bu telefonun arama kaydından kaldırılacak.",
+        )
+        .to_owned()
     } else {
-        format!("{calls} calls will be removed from this phone's call log.")
+        say!(
+            "{calls} calls will be removed from this phone's call log.",
+            "{calls} arama bu telefonun arama kaydından kaldırılacak."
+        )
     };
     (title, body)
 }
@@ -368,9 +384,9 @@ impl PruneAge {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Days30 => "Older than 30 days",
-            Self::Days90 => "Older than 90 days",
-            Self::Year => "Older than 1 year",
+            Self::Days30 => pick("Older than 30 days", "30 günden eski"),
+            Self::Days90 => pick("Older than 90 days", "90 günden eski"),
+            Self::Year => pick("Older than 1 year", "Bir yıldan eski"),
         }
     }
 
@@ -387,7 +403,7 @@ impl PruneAge {
         now_ms.saturating_sub(self.days() * 86_400_000)
     }
 
-    /// The age in the confirmation text: `30 days`, `1 year`.
+    /// The age in the English texts: `30 days`, `1 year`.
     fn span(self) -> &'static str {
         match self {
             Self::Days30 => "30 days",
@@ -420,31 +436,50 @@ pub fn ids_older_than(
 /// Title and body of the confirmation before pruning `count` calls.
 pub fn prune_text(age: PruneAge, count: usize) -> (String, String) {
     let body = if count == 1 {
-        "1 call will be removed from this phone's call log.".to_owned()
+        pick(
+            "1 call will be removed from this phone's call log.",
+            "1 arama bu telefonun arama kaydından kaldırılacak.",
+        )
+        .to_owned()
     } else {
-        format!("{count} calls will be removed from this phone's call log.")
+        say!(
+            "{count} calls will be removed from this phone's call log.",
+            "{count} arama bu telefonun arama kaydından kaldırılacak."
+        )
     };
-    (format!("Delete calls older than {}?", age.span()), body)
+    (
+        match lang::current() {
+            Lang::En => format!("Delete calls older than {}?", age.span()),
+            Lang::Tr => format!("{} aramalar silinsin mi?", age.label()),
+        },
+        body,
+    )
 }
 
 /// Shown when there is nothing to prune.
 pub fn prune_none_text(age: PruneAge) -> String {
-    format!("No calls older than {}", age.span())
+    match lang::current() {
+        Lang::En => format!("No calls older than {}", age.span()),
+        Lang::Tr => format!("{} arama yok", age.label()),
+    }
 }
 
 /// What to show when [`apply`] finds nothing.
 pub fn empty_text(query: &Query) -> String {
     let text = query.text.trim();
     if !text.is_empty() {
-        return format!("No calls match \"{text}\"");
+        return say!(
+            "No calls match \"{text}\"",
+            "\"{text}\" ile eşleşen arama yok"
+        );
     }
     match query.filter {
-        RecentsFilter::All => "No calls yet".to_owned(),
-        RecentsFilter::Missed => "No missed calls".to_owned(),
-        RecentsFilter::Incoming => "No incoming calls".to_owned(),
-        RecentsFilter::Outgoing => "No outgoing calls".to_owned(),
-        RecentsFilter::WhatsApp => "No WhatsApp calls".to_owned(),
-        RecentsFilter::WithNotes => "No calls with notes".to_owned(),
+        RecentsFilter::All => pick("No calls yet", "Henüz arama yok").to_owned(),
+        RecentsFilter::Missed => pick("No missed calls", "Cevapsız arama yok").to_owned(),
+        RecentsFilter::Incoming => pick("No incoming calls", "Gelen arama yok").to_owned(),
+        RecentsFilter::Outgoing => pick("No outgoing calls", "Giden arama yok").to_owned(),
+        RecentsFilter::WhatsApp => pick("No WhatsApp calls", "WhatsApp araması yok").to_owned(),
+        RecentsFilter::WithNotes => pick("No calls with notes", "Notlu arama yok").to_owned(),
     }
 }
 
@@ -1203,5 +1238,79 @@ mod tests {
             select_nothing_callable_text(),
             "No numbers to block or share"
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let labels = RecentsFilter::ALL.map(RecentsFilter::label);
+            assert_eq!(
+                labels,
+                ["Tümü", "Cevapsız", "Gelen", "Giden", "WhatsApp", "Notlu"]
+            );
+            let empty = RecentsFilter::ALL.map(|f| empty_text(&q("", f)));
+            assert_eq!(
+                empty,
+                [
+                    "Henüz arama yok",
+                    "Cevapsız arama yok",
+                    "Gelen arama yok",
+                    "Giden arama yok",
+                    "WhatsApp araması yok",
+                    "Notlu arama yok"
+                ]
+            );
+            assert_eq!(
+                empty_text(&q("Ali", RecentsFilter::All)),
+                "\"Ali\" ile eşleşen arama yok"
+            );
+            assert_eq!(select_block_text(1).0, "Bu numara engellensin mi?");
+            assert_eq!(select_block_text(3).0, "3 numara engellensin mi?");
+            assert_eq!(
+                select_nothing_callable_text(),
+                "Engellenecek veya paylaşılacak numara yok"
+            );
+            assert_eq!(
+                (select_title(0), select_title(2)),
+                ("Arama Seç".into(), "2 seçili".into())
+            );
+            assert_eq!(
+                delete_selected_text(1, 1),
+                (
+                    "Bu satır silinsin mi?".into(),
+                    "1 arama bu telefonun arama kaydından kaldırılacak.".into(),
+                )
+            );
+            assert_eq!(
+                delete_selected_text(2, 5),
+                (
+                    "2 satır silinsin mi?".into(),
+                    "5 arama bu telefonun arama kaydından kaldırılacak.".into(),
+                )
+            );
+            assert_eq!(
+                prune_text(PruneAge::Year, 1),
+                (
+                    "Bir yıldan eski aramalar silinsin mi?".into(),
+                    "1 arama bu telefonun arama kaydından kaldırılacak.".into(),
+                )
+            );
+            assert_eq!(
+                prune_text(PruneAge::Days30, 4).1,
+                "4 arama bu telefonun arama kaydından kaldırılacak."
+            );
+            assert_eq!(
+                prune_none_text(PruneAge::Days90),
+                "90 günden eski arama yok"
+            );
+        });
+    }
+
+    #[test]
+    fn the_csv_is_the_same_in_turkish() {
+        let entries = [entry(1, "0532 111 22 33", CallLogKind::Missed, 0)];
+        let turkish = crate::lang::with(crate::lang::Lang::Tr, || to_csv(&entries, &[], 0));
+        assert_eq!(turkish, to_csv(&entries, &[], 0));
+        assert!(turkish.contains("missed"));
     }
 }

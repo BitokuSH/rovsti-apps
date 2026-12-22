@@ -4,6 +4,8 @@
 //! Pure logic. The Android side keeps the same JSON (see [`parse_list`]) and
 //! only arms the alarm and posts the notification.
 
+use crate::lang::pick;
+use crate::say;
 use serde::{Deserialize, Serialize};
 
 use crate::call::format_number;
@@ -97,11 +99,19 @@ impl Slot {
 
     pub fn label(self, now_ms: i64, tz_offset_s: i32) -> String {
         match self {
-            Self::In15Min => "In 15 minutes".to_owned(),
-            Self::In1Hour => "In 1 hour".to_owned(),
-            Self::Tonight if self.is_soon(now_ms, tz_offset_s) => "Tonight, in 1 hour".to_owned(),
-            Self::Tonight => format!("Tonight at {TONIGHT_HOUR:02}:00"),
-            Self::TomorrowMorning => format!("Tomorrow at {MORNING_HOUR:02}:00"),
+            Self::In15Min => pick("In 15 minutes", "15 dakika sonra").to_owned(),
+            Self::In1Hour => pick("In 1 hour", "1 saat sonra").to_owned(),
+            Self::Tonight if self.is_soon(now_ms, tz_offset_s) => {
+                pick("Tonight, in 1 hour", "Bu akşam, 1 saat sonra").to_owned()
+            }
+            Self::Tonight => say!(
+                "Tonight at {TONIGHT_HOUR:02}:00",
+                "Bu akşam {TONIGHT_HOUR:02}:00"
+            ),
+            Self::TomorrowMorning => say!(
+                "Tomorrow at {MORNING_HOUR:02}:00",
+                "Yarın {MORNING_HOUR:02}:00"
+            ),
         }
     }
 }
@@ -134,9 +144,12 @@ pub fn new_reminder(
 pub fn set_text(r: &Reminder, now_ms: i64, tz_offset_s: i32) -> String {
     let time = clock(r.at_ms, tz_offset_s);
     match local_day(r.at_ms, tz_offset_s) - local_day(now_ms, tz_offset_s) {
-        ..=0 => format!("Reminder at {time}"),
-        1 => format!("Reminder tomorrow at {time}"),
-        n => format!("Reminder in {n} days at {time}"),
+        ..=0 => say!("Reminder at {time}", "Hatırlatma: {time}"),
+        1 => say!("Reminder tomorrow at {time}", "Hatırlatma: yarın {time}"),
+        n => say!(
+            "Reminder in {n} days at {time}",
+            "Hatırlatma: {n} gün sonra {time}"
+        ),
     }
 }
 
@@ -154,14 +167,14 @@ pub fn notification_title(r: &Reminder) -> String {
             },
             str::to_owned,
         );
-    format!("Call back {who}")
+    say!("Call back {who}", "Geri ara: {who}")
 }
 
 pub fn notification_body(r: &Reminder) -> String {
     if r.missed {
-        "You missed a call".to_owned()
+        pick("You missed a call", "Cevapsız aramanız var").to_owned()
     } else {
-        "You asked to be reminded".to_owned()
+        pick("You asked to be reminded", "Hatırlatılmasını istediniz").to_owned()
     }
 }
 
@@ -373,5 +386,41 @@ mod tests {
         assert!(for_number(&list, "+442079460959").is_none());
         assert!(for_number(&list, "").is_none());
         assert!(for_number(&[], "+442079460958").is_none());
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let noon = DAY0_MS + 12 * HOUR_MS;
+            assert_eq!(
+                Slot::ALL.map(|s| s.label(noon, 0)),
+                [
+                    "15 dakika sonra",
+                    "1 saat sonra",
+                    "Bu akşam 20:00",
+                    "Yarın 09:00",
+                ]
+            );
+            assert_eq!(
+                Slot::Tonight.label(DAY0_MS + 22 * HOUR_MS, 0),
+                "Bu akşam, 1 saat sonra"
+            );
+            assert_eq!(set_text(&rem(noon), noon, 0), "Hatırlatma: 12:00");
+            assert_eq!(
+                set_text(&rem(noon + 24 * HOUR_MS), noon, 0),
+                "Hatırlatma: yarın 12:00"
+            );
+            assert_eq!(
+                set_text(&rem(noon + 72 * HOUR_MS), noon, 0),
+                "Hatırlatma: 3 gün sonra 12:00"
+            );
+            let mut r = rem(noon);
+            r.name = Some("Ayşe".into());
+            r.missed = false;
+            assert_eq!(notification_title(&r), "Geri ara: Ayşe");
+            assert_eq!(notification_body(&r), "Hatırlatılmasını istediniz");
+            r.missed = true;
+            assert_eq!(notification_body(&r), "Cevapsız aramanız var");
+        });
     }
 }

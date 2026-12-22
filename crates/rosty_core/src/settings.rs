@@ -10,6 +10,7 @@
 //! written by a newer build still loads, and a field added later never breaks
 //! an older file.
 
+use crate::lang::pick;
 use crate::wire::{HapticsLevel, NameFormat, SettingsSync};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,8 +38,16 @@ pub const DEFAULT_REPLIES: [&str; 3] = [
     "Can you text me instead?",
 ];
 
-/// The quick replies to offer: the non-empty trimmed ones, or
-/// [`DEFAULT_REPLIES`] when none are set.
+/// [`DEFAULT_REPLIES`] as a Turkish phone offers them.
+const DEFAULT_REPLIES_TR: [&str; 3] = [
+    "Şu anda konuşamıyorum. Sizi geri arayacağım.",
+    "Toplantıdayım. Sizi sonra ararım.",
+    "Bana mesaj atabilir misiniz?",
+];
+
+/// The quick replies to offer: the non-empty trimmed ones, or the defaults in the current language when none are
+/// set. A saved list that is still the untouched defaults (in either language) counts as none: `prefs.json` keeps
+/// [`DEFAULT_REPLIES`] in English from the first save on, and the phone's language can change later.
 pub fn reply_choices(prefs_replies: &[String]) -> Vec<String> {
     let set: Vec<String> = prefs_replies
         .iter()
@@ -46,15 +55,20 @@ pub fn reply_choices(prefs_replies: &[String]) -> Vec<String> {
         .filter(|r| !r.is_empty())
         .map(str::to_owned)
         .collect();
-    if set.is_empty() {
-        default_replies()
+    if set.is_empty() || set == DEFAULT_REPLIES || set == DEFAULT_REPLIES_TR {
+        to_strings(pick(DEFAULT_REPLIES, DEFAULT_REPLIES_TR))
     } else {
         set
     }
 }
 
+fn to_strings(replies: [&str; 3]) -> Vec<String> {
+    replies.map(str::to_owned).to_vec()
+}
+
+/// What `prefs.json` stores for a fresh install: always the English list, see [`reply_choices`].
 fn default_replies() -> Vec<String> {
-    DEFAULT_REPLIES.iter().map(|s| (*s).to_owned()).collect()
+    to_strings(DEFAULT_REPLIES)
 }
 
 fn schema() -> u32 {
@@ -923,5 +937,26 @@ mod tests {
         move_reply(&mut Vec::<u8>::new(), 0, 1);
         assert!(can_add_reply(5));
         assert!(!can_add_reply(MAX_REPLIES));
+    }
+
+    #[test]
+    fn untouched_default_replies_follow_the_language() {
+        use crate::lang::{Lang, with};
+        let stored = PrefsV2::default().quick_replies;
+        let turkish = with(Lang::Tr, || {
+            // What is stored does not depend on the language.
+            assert_eq!(PrefsV2::default().quick_replies, stored);
+            assert_eq!(reply_choices(&[]), DEFAULT_REPLIES_TR);
+            assert_eq!(reply_choices(&stored), DEFAULT_REPLIES_TR);
+            // One edit makes the list the owner's own, in whatever language it is.
+            assert_eq!(reply_choices(&stored[..2]), DEFAULT_REPLIES[..2]);
+            reply_choices(&[])
+        });
+        assert_eq!(reply_choices(&turkish), DEFAULT_REPLIES);
+        assert!(
+            DEFAULT_REPLIES_TR
+                .iter()
+                .all(|r| r.chars().count() <= MAX_REPLY_CHARS)
+        );
     }
 }

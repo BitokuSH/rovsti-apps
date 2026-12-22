@@ -2,6 +2,7 @@
 //! know them: the contact name, then WhatsApp's own name for them, then the
 //! number.
 
+use rosty_core::lang::pick;
 use rosty_wa_proto::{WHATSAPP_USER_LABEL, WaProfile, is_pn_jid, jid_user};
 
 fn non_empty(name: Option<&str>) -> Option<&str> {
@@ -20,7 +21,7 @@ pub fn number_label(jid: &str) -> String {
     } else if jid.ends_with("@g.us") {
         user.to_owned()
     } else {
-        WHATSAPP_USER_LABEL.to_owned()
+        pick(WHATSAPP_USER_LABEL, "WhatsApp kullanıcısı").to_owned()
     }
 }
 
@@ -90,5 +91,13 @@ mod tests {
         assert_eq!(display_name(Some("Ana"), Some("Annem"), lid), "Ana");
         assert!(!number_label(lid).contains('+'));
         assert!(!number_label(lid).contains("964"));
+    }
+
+    #[test]
+    fn turkish_unknown_user() {
+        rosty_core::lang::with(rosty_core::lang::Lang::Tr, || {
+            assert_eq!(number_label("abc@lid"), "WhatsApp kullanıcısı");
+            assert_eq!(number_label(J), "+905321234567");
+        });
     }
 }

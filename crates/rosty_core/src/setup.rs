@@ -4,6 +4,8 @@
 //! plus the stored Xiaomi confirmations, into the ordered checklist the UI
 //! renders. Everything is allocation-free except [`SetupChecklist::reopened_since`].
 
+use crate::lang::pick;
+use crate::say;
 use crate::small_text::SmallText;
 use serde::{Deserialize, Serialize};
 
@@ -50,30 +52,59 @@ impl SetupItem {
     /// Row title.
     pub fn title(self) -> &'static str {
         match self {
-            Self::DefaultPhoneApp => "Default phone app",
-            Self::PhoneAndCallLog => "Phone and call log",
-            Self::Contacts => "Contacts",
-            Self::Notifications => "Notifications",
-            Self::FullScreenNotifications => "Full-screen notifications",
-            Self::Autostart => "Autostart",
-            Self::BatterySaver => "Battery saver",
-            Self::ShowOnLockScreen => "Show on lock screen",
-            Self::BackgroundPopups => "Background pop-ups",
+            Self::DefaultPhoneApp => pick("Default phone app", "Varsayılan telefon uygulaması"),
+            Self::PhoneAndCallLog => pick("Phone and call log", "Telefon ve arama kaydı"),
+            Self::Contacts => pick("Contacts", "Kişiler"),
+            Self::Notifications => pick("Notifications", "Bildirimler"),
+            Self::FullScreenNotifications => {
+                pick("Full-screen notifications", "Tam ekran bildirimler")
+            }
+            Self::Autostart => pick("Autostart", "Otomatik başlatma"),
+            Self::BatterySaver => pick("Battery saver", "Pil tasarrufu"),
+            Self::ShowOnLockScreen => pick("Show on lock screen", "Kilit ekranında göster"),
+            Self::BackgroundPopups => pick("Background pop-ups", "Arka planda açılır pencereler"),
         }
     }
 
     /// Why the item matters, one line.
     pub fn reason(self) -> &'static str {
         match self {
-            Self::DefaultPhoneApp => "Lets Rosty Phone place and answer calls",
-            Self::PhoneAndCallLog => "Shows your recent calls and places calls",
-            Self::Contacts => "Shows names instead of numbers",
-            Self::Notifications => "Shows incoming and ongoing calls",
-            Self::FullScreenNotifications => "Shows the call screen over the lock screen",
-            Self::Autostart => "Lets calls reach the app when it is closed",
-            Self::BatterySaver => "Keeps the battery saver from stopping call alerts",
-            Self::ShowOnLockScreen => "Lets the call screen appear while locked",
-            Self::BackgroundPopups => "Lets the call screen open while you use another app",
+            Self::DefaultPhoneApp => pick(
+                "Lets Rosty Phone place and answer calls",
+                "Rosty Telefon'un arama yapmasını ve yanıtlamasını sağlar",
+            ),
+            Self::PhoneAndCallLog => pick(
+                "Shows your recent calls and places calls",
+                "Son aramalarınızı gösterir ve arama yapar",
+            ),
+            Self::Contacts => pick(
+                "Shows names instead of numbers",
+                "Numara yerine ad gösterir",
+            ),
+            Self::Notifications => pick(
+                "Shows incoming and ongoing calls",
+                "Gelen ve süren aramaları gösterir",
+            ),
+            Self::FullScreenNotifications => pick(
+                "Shows the call screen over the lock screen",
+                "Arama ekranını kilit ekranının üzerinde gösterir",
+            ),
+            Self::Autostart => pick(
+                "Lets calls reach the app when it is closed",
+                "Uygulama kapalıyken aramaların ulaşmasını sağlar",
+            ),
+            Self::BatterySaver => pick(
+                "Keeps the battery saver from stopping call alerts",
+                "Pil tasarrufunun arama uyarılarını durdurmasını önler",
+            ),
+            Self::ShowOnLockScreen => pick(
+                "Lets the call screen appear while locked",
+                "Telefon kilitliyken arama ekranının görünmesini sağlar",
+            ),
+            Self::BackgroundPopups => pick(
+                "Lets the call screen open while you use another app",
+                "Başka bir uygulama kullanırken arama ekranının açılmasını sağlar",
+            ),
         }
     }
 
@@ -252,7 +283,7 @@ impl Progress {
     pub fn label(&self) -> SmallText<16> {
         let mut out = SmallText::new();
         out.push_padded(self.done as u64, 1);
-        out.push_str(" of ");
+        out.push_str(pick(" of ", " / "));
         out.push_padded(self.total as u64, 1);
         out
     }
@@ -309,10 +340,11 @@ impl SetupChecklist {
 pub fn changed_title(reopened: &[SetupItem]) -> Option<String> {
     let (first, rest) = reopened.split_first()?;
     Some(if rest.is_empty() {
-        format!("Something changed: {}", first.title())
+        say!("Something changed: {}", "Değişiklik var: {}", first.title())
     } else {
-        format!(
+        say!(
             "Something changed: {} and {} more",
+            "Değişiklik var: {} ve {} tane daha",
             first.title(),
             rest.len()
         )
@@ -707,5 +739,28 @@ mod tests {
             assert_eq!(seen & item.bit(), 0);
             seen |= item.bit();
         }
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            assert_eq!(BatterySaver.title(), "Pil tasarrufu");
+            assert_eq!(Contacts.reason(), "Numara yerine ad gösterir");
+            assert_eq!(BatterySaver.key(), "battery_saver");
+            let progress = Progress {
+                done: 3,
+                total: 5,
+                complete: false,
+            };
+            assert_eq!(progress.label().as_str(), "3 / 5");
+            assert_eq!(
+                changed_title(&[Contacts]).expect("some"),
+                "Değişiklik var: Kişiler"
+            );
+            assert_eq!(
+                changed_title(&[Contacts, Autostart, Notifications]).expect("some"),
+                "Değişiklik var: Kişiler ve 2 tane daha"
+            );
+        });
     }
 }

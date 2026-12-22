@@ -7,16 +7,14 @@
 //! single string leaf (the `value` of `url_entered`, `phone_entered`, `key_pasted`, or the
 //! `number` of a `relink` phone request).
 
+use rosty_core::{lang::pick, say};
 use rosty_wa_proto::{InstanceState, InstanceStatus, KeyInfo, LinkRequest};
 use serde::{Deserialize, Serialize};
 
 use super::settings::{
-    ACTION_SHOW_KEY, ACTION_UNLINK, Input, LinkMethodChoice, LinkModel, OPTION_CONNECT_EXISTING,
-    OPTION_LINK_NEW, Screen, last_used_text,
+    Input, LinkMethodChoice, LinkModel, Screen, action_show_key, action_unlink, last_used_text,
+    option_connect_existing, option_link_new,
 };
-
-const ACTION_CONNECTED_APPS: &str = "Connected apps";
-const ACTION_DELETE: &str = "Delete instance…";
 
 /// One information row (label, optional value). `role` is `status` for the account row and
 /// `info` otherwise; a `status` row's `state` is the snake_case instance state.
@@ -120,7 +118,7 @@ fn with_field(mut b: ViewButton, field: &str) -> ViewButton {
 }
 
 fn back_button() -> ViewButton {
-    button("back", "Back", "secondary", Some(Input::Back))
+    button("back", pick("Back", "Geri"), "secondary", Some(Input::Back))
 }
 
 fn state_name(state: InstanceState) -> &'static str {
@@ -135,11 +133,11 @@ fn state_name(state: InstanceState) -> &'static str {
 
 fn status_row(status: &InstanceStatus) -> ViewRow {
     let state = match status.state {
-        InstanceState::Connected => "Connected",
-        InstanceState::Linking => "Linking…",
-        InstanceState::Disconnected => "Reconnecting…",
-        InstanceState::LoggedOut => "Logged out",
-        InstanceState::Banned => "Banned",
+        InstanceState::Connected => pick("Connected", "Bağlı"),
+        InstanceState::Linking => pick("Linking…", "Bağlanıyor…"),
+        InstanceState::Disconnected => pick("Reconnecting…", "Yeniden bağlanıyor…"),
+        InstanceState::LoggedOut => pick("Logged out", "Oturum kapandı"),
+        InstanceState::Banned => pick("Banned", "Yasaklandı"),
     };
     let who = status
         .push_name
@@ -166,7 +164,7 @@ fn key_row(info: &KeyInfo, now_ms: i64) -> ViewKey {
         key_id: info.key_id.clone(),
         label: info.label.clone(),
         detail: if info.current {
-            format!("this app · {used}")
+            say!("this app · {used}", "bu uygulama · {used}")
         } else {
             used
         },
@@ -206,33 +204,52 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
         Screen::Choose => {
             let mut v = empty("choose", "WhatsApp");
             v.notes.push(
-                "WhatsApp runs on your Rosty gateway, a server you control. WhatsApp does not \
-                 endorse third-party clients and may restrict accounts that use them."
-                    .to_owned(),
+                pick(
+                    "WhatsApp runs on your Rosty gateway, a server you control. WhatsApp does not \
+                     endorse third-party clients and may restrict accounts that use them.",
+                    "WhatsApp, sizin yönettiğiniz bir sunucu olan Rosty ağ geçidinizde çalışır. WhatsApp \
+                     üçüncü taraf uygulamaları desteklemez ve bunları kullanan hesapları kısıtlayabilir.",
+                )
+                .to_owned(),
             );
-            let mut address = option("edit_url", "Address", model.gateway_url(), Input::EditUrl);
-            address.section = Some("Gateway".to_owned());
+            let mut address = option(
+                "edit_url",
+                pick("Address", "Adres"),
+                model.gateway_url(),
+                Input::EditUrl,
+            );
+            address.section = Some(pick("Gateway", "Ağ Geçidi").to_owned());
             v.buttons.push(address);
             v.buttons.push(option(
                 "link_new",
-                OPTION_LINK_NEW,
-                "Create a new instance and link it from the WhatsApp app",
+                option_link_new(),
+                pick(
+                    "Create a new instance and link it from the WhatsApp app",
+                    "Yeni bir oturum oluşturun ve WhatsApp uygulamasından bağlayın",
+                ),
                 Input::ChooseLinkNew,
             ));
             v.buttons.push(option(
                 "connect_existing",
-                OPTION_CONNECT_EXISTING,
-                "Paste a connect key shown by another Rosty app",
+                option_connect_existing(),
+                pick(
+                    "Paste a connect key shown by another Rosty app",
+                    "Başka bir Rosty uygulamasının gösterdiği bağlantı anahtarını yapıştırın",
+                ),
                 Input::ChooseConnectExisting,
             ));
             v
         }
         Screen::EnterUrl => {
-            let mut v = empty("enter_url", "Gateway address");
+            let mut v = empty("enter_url", pick("Gateway address", "Ağ Geçidi Adresi"));
             v.notes.push(
-                "The address of your gateway, for example https://wa.example.com. Plain http is \
-                 only accepted on your own network."
-                    .to_owned(),
+                pick(
+                    "The address of your gateway, for example https://wa.example.com. Plain http is \
+                     only accepted on your own network.",
+                    "Ağ geçidinizin adresi, örneğin https://wa.example.com. Düz http yalnızca kendi \
+                     ağınızda kabul edilir.",
+                )
+                .to_owned(),
             );
             let mut f = field("url", "https://", "url");
             f.initial = model.gateway_url().to_owned();
@@ -240,7 +257,7 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v.buttons.push(with_field(
                 button(
                     "use_address",
-                    "Use this address",
+                    pick("Use this address", "Bu Adresi Kullan"),
                     "primary",
                     Some(Input::UrlEntered(String::new())),
                 ),
@@ -252,21 +269,28 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
         Screen::LinkNew {
             method: LinkMethodChoice::Qr,
         } => {
-            let mut v = empty("link_new", "Link WhatsApp");
+            let mut v = empty("link_new", pick("Link WhatsApp", "WhatsApp'ı Bağla"));
             v.notes.push(
-                "Scan a QR code from WhatsApp on another phone, or share it to a PC. Or get a \
-                 pairing code if this phone has WhatsApp."
-                    .to_owned(),
+                pick(
+                    "Scan a QR code from WhatsApp on another phone, or share it to a PC. Or get a \
+                     pairing code if this phone has WhatsApp.",
+                    "Başka bir telefondaki WhatsApp ile QR kodunu tarayın veya kodu bir bilgisayara \
+                     gönderin. WhatsApp bu telefondaysa eşleştirme kodu alın.",
+                )
+                .to_owned(),
             );
             v.buttons.push(button(
                 "start_qr",
-                "Show a QR code",
+                pick("Show a QR code", "QR Kodu Göster"),
                 "primary",
                 Some(Input::StartQr),
             ));
             v.buttons.push(button(
                 "use_code",
-                "Use a pairing code instead",
+                pick(
+                    "Use a pairing code instead",
+                    "Bunun Yerine Eşleştirme Kodu Kullan",
+                ),
                 "secondary",
                 Some(Input::UsePairCode),
             ));
@@ -276,17 +300,20 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
         Screen::LinkNew {
             method: LinkMethodChoice::PairCode,
         } => {
-            let mut v = empty("link_new", "Pairing code");
+            let mut v = empty("link_new", pick("Pairing code", "Eşleştirme Kodu"));
             v.notes.push(
-                "Enter the number of the WhatsApp account with its country code, for example \
-                 +90 532 111 22 33."
-                    .to_owned(),
+                pick(
+                    "Enter the number of the WhatsApp account with its country code, for example \
+                     +90 532 111 22 33.",
+                    "WhatsApp hesabının numarasını ülke koduyla girin, örneğin +90 532 111 22 33.",
+                )
+                .to_owned(),
             );
             v.fields.push(field("phone", "+90 …", "phone"));
             v.buttons.push(with_field(
                 button(
                     "get_code",
-                    "Get a pairing code",
+                    pick("Get a pairing code", "Eşleştirme Kodu Al"),
                     "primary",
                     Some(Input::PhoneEntered(String::new())),
                 ),
@@ -296,49 +323,73 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v
         }
         Screen::ShowQr { payload } => {
-            let mut v = empty("show_qr", "Scan to link");
+            let mut v = empty("show_qr", pick("Scan to link", "Bağlamak için tarayın"));
             v.notes.push(
-                "On another screen, open WhatsApp → Settings → Linked devices → Link a device and \
-                 scan this code. Share it to your PC if this is the only phone."
-                    .to_owned(),
+                pick(
+                    "On another screen, open WhatsApp → Settings → Linked devices → Link a device and \
+                     scan this code. Share it to your PC if this is the only phone.",
+                    "Diğer telefonda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla bölümünü açın ve \
+                     bu kodu tarayın. Tek telefonunuz buysa kodu bilgisayarınıza gönderin.",
+                )
+                .to_owned(),
             );
             v.qr_payload = Some(payload.clone());
-            v.buttons
-                .push(button("share_qr", "Share QR to PC…", "secondary", None));
-            v.buttons
-                .push(button("cancel", "Cancel", "secondary", Some(Input::Cancel)));
+            v.buttons.push(button(
+                "share_qr",
+                pick("Share QR to PC…", "QR'ı Bilgisayara Gönder…"),
+                "secondary",
+                None,
+            ));
+            v.buttons.push(button(
+                "cancel",
+                pick("Cancel", "Vazgeç"),
+                "secondary",
+                Some(Input::Cancel),
+            ));
             v
         }
         Screen::ShowCode { code } => {
-            let mut v = empty("show_code", "Pairing code");
+            let mut v = empty("show_code", pick("Pairing code", "Eşleştirme Kodu"));
             v.notes.push(
-                "In WhatsApp → Linked devices → Link a device → Link with phone number instead, \
-                 enter:"
-                    .to_owned(),
+                pick(
+                    "In WhatsApp → Linked devices → Link a device → Link with phone number instead, \
+                     enter:",
+                    "WhatsApp → Bağlı cihazlar → Cihaz bağla → Bunun yerine telefon numarasıyla bağla \
+                     bölümünde şu kodu girin:",
+                )
+                .to_owned(),
             );
             v.code = Some(code.clone());
-            v.buttons
-                .push(button("cancel", "Cancel", "secondary", Some(Input::Cancel)));
+            v.buttons.push(button(
+                "cancel",
+                pick("Cancel", "Vazgeç"),
+                "secondary",
+                Some(Input::Cancel),
+            ));
             v
         }
         Screen::PasteKey => {
-            let mut v = empty("paste_key", "Connect key");
+            let mut v = empty("paste_key", pick("Connect key", "Bağlantı Anahtarı"));
             v.notes.push(
-                "On a Rosty app that is already connected, open WhatsApp settings, tap \"Show \
-                 connect key\" and paste the key here."
-                    .to_owned(),
+                pick(
+                    "On a Rosty app that is already connected, open WhatsApp settings, tap \"Show \
+                     connect key\" and paste the key here.",
+                    "Zaten bağlı olan bir Rosty uygulamasında WhatsApp ayarlarını açın, \"Bağlantı \
+                     Anahtarını Göster\" seçeneğine dokunun ve anahtarı buraya yapıştırın.",
+                )
+                .to_owned(),
             );
             v.fields.push(field("key", "rwk_…", "key"));
             v.buttons.push(button(
                 "paste_clipboard",
-                "Paste from clipboard",
+                pick("Paste from clipboard", "Panodan Yapıştır"),
                 "secondary",
                 None,
             ));
             v.buttons.push(with_field(
                 button(
                     "connect",
-                    "Connect",
+                    pick("Connect", "Bağlan"),
                     "primary",
                     Some(Input::KeyPasted(String::new())),
                 ),
@@ -349,7 +400,8 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
         }
         Screen::Connecting => {
             let mut v = empty("connecting", "WhatsApp");
-            v.notes.push("Connecting to WhatsApp…".to_owned());
+            v.notes
+                .push(pick("Connecting to WhatsApp…", "WhatsApp'a bağlanılıyor…").to_owned());
             v.busy = true;
             v
         }
@@ -358,42 +410,51 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v.rows.push(status_row(status));
             v.buttons.push(button(
                 "show_key",
-                ACTION_SHOW_KEY,
+                action_show_key(),
                 "secondary",
                 Some(Input::RequestShareKey),
             ));
             v.buttons.push(button(
                 "keys",
-                ACTION_CONNECTED_APPS,
+                pick("Connected apps", "Bağlı Uygulamalar"),
                 "secondary",
                 Some(Input::OpenKeys),
             ));
             v.buttons.push(button(
                 "unlink",
-                ACTION_UNLINK,
+                action_unlink(),
                 "secondary",
                 Some(Input::RequestUnlink),
             ));
             v.notes.push(
-                "Unlinking only removes WhatsApp from this app. The instance keeps running on \
-                 the gateway for your other apps."
-                    .to_owned(),
+                pick(
+                    "Unlinking only removes WhatsApp from this app. The instance keeps running on \
+                     the gateway for your other apps.",
+                    "Bağlantıyı kaldırmak WhatsApp'ı yalnızca bu uygulamadan kaldırır. Oturum, diğer \
+                     uygulamalarınız için ağ geçidinde çalışmayı sürdürür.",
+                )
+                .to_owned(),
             );
             v.buttons.push(button(
                 "delete",
-                ACTION_DELETE,
+                pick("Delete instance…", "Oturumu Sil…"),
                 "destructive",
                 Some(Input::RequestDelete),
             ));
             v
         }
         Screen::ShareKey { key } => {
-            let mut v = empty("share_key", "Connect key");
+            let mut v = empty("share_key", pick("Connect key", "Bağlantı Anahtarı"));
             v.notes.push(
-                "Copied. Paste this key into \"Connect to an existing instance\" in another \
-                 Rosty app. Anyone with the key can use your WhatsApp, so share it only with \
-                 your own apps."
-                    .to_owned(),
+                pick(
+                    "Copied. Paste this key into \"Connect to an existing instance\" in another \
+                     Rosty app. Anyone with the key can use your WhatsApp, so share it only with \
+                     your own apps.",
+                    "Kopyalandı. Bu anahtarı başka bir Rosty uygulamasında \"Mevcut Bir Oturuma Bağlan\" \
+                     bölümüne yapıştırın. Anahtarı bilen herkes WhatsApp'ınızı kullanabilir, bu yüzden \
+                     yalnızca kendi uygulamalarınızla paylaşın.",
+                )
+                .to_owned(),
             );
             let split = key.char_indices().nth(24).map_or(key.len(), |(i, _)| i);
             let (head, tail) = key.split_at(split);
@@ -403,7 +464,7 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             }
             v.buttons.push(button(
                 "copy_key",
-                "Copy again",
+                pick("Copy again", "Yeniden Kopyala"),
                 "primary",
                 Some(Input::CopyKey),
             ));
@@ -411,39 +472,54 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v
         }
         Screen::Keys { keys } => {
-            let mut v = empty("keys", "Connected apps");
+            let mut v = empty("keys", pick("Connected apps", "Bağlı Uygulamalar"));
             v.notes.push(
-                "Every app that can use this WhatsApp instance. Revoking a key signs that app \
-                 out. Revoking this app's own key unlinks it."
-                    .to_owned(),
+                pick(
+                    "Every app that can use this WhatsApp instance. Revoking a key signs that app \
+                     out. Revoking this app's own key unlinks it.",
+                    "Bu WhatsApp oturumunu kullanabilen tüm uygulamalar. Bir anahtarı geçersiz kılmak o \
+                     uygulamanın oturumunu kapatır. Bu uygulamanın kendi anahtarını geçersiz kılmak \
+                     bağlantısını kaldırır.",
+                )
+                .to_owned(),
             );
             v.keys = keys.iter().map(|k| key_row(k, now_ms)).collect();
             v.buttons.push(back_button());
             v
         }
         Screen::LoggedOut => {
-            let mut v = empty("logged_out", "Logged out");
+            let mut v = empty("logged_out", pick("Logged out", "Oturum kapandı"));
             v.notes.push(
-                "WhatsApp logged this instance out. Link it again; your other apps keep their \
-                 keys."
-                    .to_owned(),
+                pick(
+                    "WhatsApp logged this instance out. Link it again; your other apps keep their \
+                     keys.",
+                    "WhatsApp bu oturumu kapattı. Yeniden bağlayın; diğer uygulamalarınız anahtarlarını \
+                     korur.",
+                )
+                .to_owned(),
             );
             v.buttons.push(button(
                 "relink_qr",
-                "Link again with a QR code",
+                pick("Link again with a QR code", "QR Koduyla Yeniden Bağla"),
                 "primary",
                 Some(Input::Relink(LinkRequest::Qr)),
             ));
             v.notes.push(
-                "Or get a pairing code: enter the number with its country code, for example \
-                 +90 532 111 22 33."
-                    .to_owned(),
+                pick(
+                    "Or get a pairing code: enter the number with its country code, for example \
+                     +90 532 111 22 33.",
+                    "Veya eşleştirme kodu alın: numarayı ülke koduyla girin, örneğin +90 532 111 22 33.",
+                )
+                .to_owned(),
             );
             v.fields.push(field("phone", "+90 …", "phone"));
             v.buttons.push(with_field(
                 button(
                     "relink_code",
-                    "Link again with a pairing code",
+                    pick(
+                        "Link again with a pairing code",
+                        "Eşleştirme Koduyla Yeniden Bağla",
+                    ),
                     "secondary",
                     Some(Input::Relink(LinkRequest::PhoneNumber {
                         number: String::new(),
@@ -453,22 +529,27 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             ));
             v.buttons.push(button(
                 "unlink",
-                ACTION_UNLINK,
+                action_unlink(),
                 "secondary",
                 Some(Input::RequestUnlink),
             ));
             v
         }
         Screen::ConfirmDelete => {
-            let mut v = empty("confirm_delete", "Delete instance");
+            let mut v = empty("confirm_delete", pick("Delete instance", "Oturumu Sil"));
             v.notes.push(
-                "This logs WhatsApp out and deletes the instance, its history and every connect \
-                 key on the gateway. All your Rosty apps lose WhatsApp. This cannot be undone."
-                    .to_owned(),
+                pick(
+                    "This logs WhatsApp out and deletes the instance, its history and every connect \
+                     key on the gateway. All your Rosty apps lose WhatsApp. This cannot be undone.",
+                    "WhatsApp oturumu kapatılır; oturum, geçmişi ve tüm bağlantı anahtarları ağ \
+                     geçidinden silinir. Tüm Rosty uygulamalarınız WhatsApp'ı kaybeder. Bu işlem geri \
+                     alınamaz.",
+                )
+                .to_owned(),
             );
             v.buttons.push(button(
                 "delete_confirm",
-                "Delete instance",
+                pick("Delete instance", "Oturumu Sil"),
                 "destructive",
                 Some(Input::ConfirmDelete),
             ));
@@ -476,15 +557,23 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v
         }
         Screen::ConfirmUnlink => {
-            let mut v = empty("confirm_unlink", "Unlink this app");
+            let mut v = empty(
+                "confirm_unlink",
+                pick("Unlink this app", "Bu Uygulamanın Bağlantısını Kaldır"),
+            );
             v.notes.push(
-                "This app forgets its WhatsApp link. To use WhatsApp here again, paste a connect \
-                 key from another Rosty app or link again. Your other apps stay linked."
-                    .to_owned(),
+                pick(
+                    "This app forgets its WhatsApp link. To use WhatsApp here again, paste a connect \
+                     key from another Rosty app or link again. Your other apps stay linked.",
+                    "Bu uygulama WhatsApp bağlantısını unutur. WhatsApp'ı burada yeniden kullanmak için \
+                     başka bir Rosty uygulamasından bağlantı anahtarı yapıştırın veya yeniden bağlayın. \
+                     Diğer uygulamalarınız bağlı kalır.",
+                )
+                .to_owned(),
             );
             v.buttons.push(button(
                 "unlink_confirm",
-                "Unlink",
+                pick("Unlink", "Bağlantıyı Kaldır"),
                 "destructive",
                 Some(Input::Unlink),
             ));
@@ -492,21 +581,26 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v
         }
         Screen::ConfirmRevoke { key, .. } => {
-            let mut v = empty("confirm_revoke", "Revoke key");
+            let mut v = empty(
+                "confirm_revoke",
+                pick("Revoke key", "Anahtarı Geçersiz Kıl"),
+            );
             v.notes.push(if key.current {
-                format!(
+                say!(
                     "“{}” is this app's own key. Revoking it unlinks this app from WhatsApp.",
+                    "“{}” bu uygulamanın kendi anahtarı. Geçersiz kılmak bu uygulamanın WhatsApp bağlantısını kaldırır.",
                     key.label
                 )
             } else {
-                format!(
+                say!(
                     "The app using “{}” is signed out of WhatsApp and needs a new key.",
+                    "“{}” anahtarını kullanan uygulamanın WhatsApp oturumu kapatılır ve yeni bir anahtar gerekir.",
                     key.label
                 )
             });
             v.buttons.push(button(
                 "revoke_confirm",
-                "Revoke",
+                pick("Revoke", "Geçersiz Kıl"),
                 "destructive",
                 Some(Input::Revoke(key.key_id.clone())),
             ));
@@ -514,10 +608,17 @@ fn build(model: &LinkModel, now_ms: i64) -> SettingsView {
             v
         }
         Screen::Failed { message, .. } => {
-            let mut v = empty("failed", "Something went wrong");
+            let mut v = empty(
+                "failed",
+                pick("Something went wrong", "Bir şeyler ters gitti"),
+            );
             v.error = Some(message.clone());
-            v.buttons
-                .push(button("retry", "Try again", "primary", Some(Input::Retry)));
+            v.buttons.push(button(
+                "retry",
+                pick("Try again", "Yeniden Dene"),
+                "primary",
+                Some(Input::Retry),
+            ));
             v.buttons.push(back_button());
             v
         }
@@ -709,7 +810,7 @@ mod tests {
             .filter(|b| b.id != "edit_url")
             .map(|b| b.label.as_str())
             .collect();
-        assert_eq!(options, [OPTION_LINK_NEW, OPTION_CONNECT_EXISTING]);
+        assert_eq!(options, [option_link_new(), option_connect_existing()]);
     }
 
     #[test]
@@ -718,5 +819,49 @@ mod tests {
         let effects = m.start();
         assert!(matches!(effects.as_slice(), [Effect::Verify(_)]));
         assert_eq!(view(&m, 0).kind, "connecting");
+    }
+
+    #[test]
+    fn turkish_pages_keep_ids_and_roles() {
+        rosty_core::lang::with(rosty_core::lang::Lang::Tr, || {
+            let mut m = LinkModel::new(AppId::Phone, None);
+            let v = view(&m, 0);
+            assert_eq!(v.kind, "choose");
+            let labels: Vec<_> = v
+                .buttons
+                .iter()
+                .map(|b| (b.id.as_str(), b.label.as_str()))
+                .collect();
+            assert_eq!(
+                labels,
+                [
+                    ("edit_url", "Adres"),
+                    ("link_new", "WhatsApp'ı İlk Kez Bağla"),
+                    ("connect_existing", "Mevcut Bir Oturuma Bağlan"),
+                ]
+            );
+            m.apply(Input::ChooseConnectExisting);
+            let v = view(&m, 0);
+            assert_eq!(
+                (v.title.as_str(), v.fields[0].id.as_str()),
+                ("Bağlantı Anahtarı", "key")
+            );
+            // The note names the button as the other app labels it.
+            assert!(v.notes[0].contains(action_show_key()), "{}", v.notes[0]);
+            let mut m = linked();
+            m.apply(Input::StatusOk(status(InstanceState::Connected)));
+            let v = view(&m, 0);
+            assert_eq!(v.rows[0].value.as_deref(), Some("Bağlı"));
+            assert_eq!(v.rows[0].state.as_deref(), Some("connected"));
+            assert!(
+                v.buttons
+                    .iter()
+                    .any(|b| b.role == "destructive" && b.label == "Oturumu Sil…")
+            );
+            assert_eq!(
+                key_row(&info("k", true, Some(0)), 300_000).detail,
+                "bu uygulama · 5 dk önce"
+            );
+        });
     }
 }

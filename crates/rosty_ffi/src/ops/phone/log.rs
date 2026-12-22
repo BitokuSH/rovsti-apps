@@ -845,9 +845,9 @@ fn notes_rows(req: NoteRowsReq) -> Result<NoteRowsAns, FfiError> {
     Ok(NoteRowsAns {
         rows,
         empty_text: if req.query.trim().is_empty() {
-            call_notes::EMPTY_TEXT
+            call_notes::empty_text()
         } else {
-            call_notes::NO_MATCH_TEXT
+            call_notes::no_match_text()
         },
     })
 }

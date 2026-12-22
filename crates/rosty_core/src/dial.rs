@@ -4,6 +4,9 @@
 //! emergency numbers all pass through unchanged. [`crate::PhoneNumber`] is
 //! for matching and display only.
 
+use crate::lang::pick;
+use crate::say;
+
 /// Longest number the entry field accepts.
 pub const MAX_LEN: usize = 32;
 
@@ -301,9 +304,9 @@ pub enum FieldAction {
 impl FieldAction {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Copy => "Copy",
-            Self::Paste => "Paste",
-            Self::Clear => "Clear",
+            Self::Copy => pick("Copy", "Kopyala"),
+            Self::Paste => pick("Paste", "Yapıştır"),
+            Self::Clear => pick("Clear", "Temizle"),
         }
     }
 }
@@ -312,9 +315,9 @@ impl FieldAction {
 /// reports through `paste_press`).
 pub fn field_done_text(action: FieldAction) -> &'static str {
     match action {
-        FieldAction::Copy => "Copied",
-        FieldAction::Clear => "Cleared",
-        FieldAction::Paste => "Pasted",
+        FieldAction::Copy => pick("Copied", "Kopyalandı"),
+        FieldAction::Clear => pick("Cleared", "Temizlendi"),
+        FieldAction::Paste => pick("Pasted", "Yapıştırıldı"),
     }
 }
 
@@ -506,11 +509,15 @@ pub fn tone_plan(text: &str) -> TonePlan {
 /// Feedback line after sending a plan.
 pub fn tones_text(plan: &TonePlan) -> String {
     if plan.truncated {
-        format!("Sent the first {} tones", plan.tones)
+        say!(
+            "Sent the first {} tones",
+            "İlk {} ton gönderildi",
+            plan.tones
+        )
     } else if plan.tones == 1 {
-        "Sent 1 tone".to_owned()
+        pick("Sent 1 tone", "1 ton gönderildi").to_owned()
     } else {
-        format!("Sent {} tones", plan.tones)
+        say!("Sent {} tones", "{} ton gönderildi", plan.tones)
     }
 }
 
@@ -535,9 +542,9 @@ pub fn paste_tones_label(clip: Option<&str>) -> Option<String> {
     let preview = tone_preview(&plan);
     if preview.chars().count() > 12 {
         let cut: String = preview.chars().take(12).collect();
-        Some(format!("Paste {cut}\u{2026}"))
+        Some(say!("Paste {cut}\u{2026}", "Yapıştır: {cut}\u{2026}"))
     } else {
-        Some(format!("Paste {preview}"))
+        Some(say!("Paste {preview}", "Yapıştır: {preview}"))
     }
 }
 
@@ -1029,5 +1036,34 @@ mod tests {
             paste_tones_label(Some("1234567890123456")).as_deref(),
             Some("Paste 123456789012\u{2026}")
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let all = [FieldAction::Copy, FieldAction::Paste, FieldAction::Clear];
+            assert_eq!(
+                all.map(FieldAction::label),
+                ["Kopyala", "Yapıştır", "Temizle"]
+            );
+            assert_eq!(
+                all.map(field_done_text),
+                ["Kopyalandı", "Yapıştırıldı", "Temizlendi"]
+            );
+            assert_eq!(tones_text(&tone_plan("1")), "1 ton gönderildi");
+            assert_eq!(tones_text(&tone_plan("12")), "2 ton gönderildi");
+            assert_eq!(
+                tones_text(&tone_plan(&"1".repeat(TONE_MAX + 1))),
+                "İlk 40 ton gönderildi"
+            );
+            assert_eq!(
+                paste_tones_label(Some("12,34")).expect("some"),
+                "Yapıştır: 12,34"
+            );
+            assert_eq!(
+                paste_tones_label(Some("1234567890123")).expect("some"),
+                "Yapıştır: 123456789012\u{2026}"
+            );
+        });
     }
 }

@@ -6,7 +6,9 @@
 //! is by `kind == blocked` on the call-log row, never by this set.
 
 use crate::dial::is_emergency;
+use crate::lang::pick;
 use crate::phone_number::PhoneNumber;
+use crate::say;
 use crate::wire::{BlockReason, BlockedNumber, CallLogEntry, EmergencyList};
 
 /// A blocked entry: a number we can match tolerantly, or a sender id that
@@ -154,8 +156,11 @@ fn shown_number(raw: &str) -> String {
 /// not known.
 pub fn reason_text(reason: Option<BlockReason>) -> Option<&'static str> {
     match reason? {
-        BlockReason::User => Some("Blocked by you"),
-        BlockReason::System => Some("Blocked by the system"),
+        BlockReason::User => Some(pick("Blocked by you", "Sizin tarafınızdan engellendi")),
+        BlockReason::System => Some(pick(
+            "Blocked by the system",
+            "Sistem tarafından engellendi",
+        )),
         BlockReason::Unknown => None,
     }
 }
@@ -171,9 +176,15 @@ pub fn numbers_line(row: &BlockedNumber, contact_name: Option<&str>) -> BlockedL
     let number = shown_number(raw);
     let (title, subtitle) = match contact_name.filter(|n| !n.trim().is_empty()) {
         Some(name) => (name.to_owned(), number),
-        None => (number, "Blocked number".to_owned()),
+        None => (
+            number,
+            pick("Blocked number", "Engellenen numara").to_owned(),
+        ),
     };
-    let aria = format!("{title}, {subtitle}. Unblock");
+    let aria = say!(
+        "{title}, {subtitle}. Unblock",
+        "{title}, {subtitle}. Engeli kaldır"
+    );
     BlockedLine {
         title,
         subtitle,
@@ -184,7 +195,7 @@ pub fn numbers_line(row: &BlockedNumber, contact_name: Option<&str>) -> BlockedL
 /// A Blocked calls row. `time` is the Recents time label of the call.
 pub fn call_line(entry: &CallLogEntry, contact_name: Option<&str>, time: &str) -> BlockedLine {
     let number = if entry.number_raw.trim().is_empty() {
-        "Unknown number".to_owned()
+        pick("Unknown number", "Bilinmeyen numara").to_owned()
     } else {
         shown_number(&entry.number_raw)
     };
@@ -195,7 +206,10 @@ pub fn call_line(entry: &CallLogEntry, contact_name: Option<&str>, time: &str) -
         .unwrap_or_default()
         .to_owned();
     let aria = if subtitle.is_empty() {
-        format!("{title}, blocked call, {time}")
+        say!(
+            "{title}, blocked call, {time}",
+            "{title}, engellenen arama, {time}"
+        )
     } else {
         format!("{title}, {subtitle}, {time}")
     };
@@ -212,7 +226,7 @@ pub fn list_text(rows: &[BlockedNumber], name_of: impl Fn(&str) -> Option<String
     if rows.is_empty() {
         return String::new();
     }
-    let mut out = String::from("Blocked numbers");
+    let mut out = String::from(pick("Blocked numbers", "Engellenen numaralar"));
     for row in rows {
         let raw = if row.number_raw.trim().is_empty() {
             row.normalized.as_str()
@@ -265,11 +279,13 @@ pub fn parse_many(text: &str, emergency: &EmergencyList, already: &BlockSet) -> 
 /// The pill after a bulk block: "Blocked 3 numbers", "Blocked 2 numbers, 1
 /// already blocked".
 pub fn bulk_text(b: &BulkParse) -> String {
-    let n = b.to_block.len();
-    let noun = if n == 1 { "number" } else { "numbers" };
-    let mut out = format!("Blocked {n} {noun}");
+    let mut out = blocked_again_text(b.to_block.len());
     if b.already_blocked > 0 {
-        out.push_str(&format!(", {} already blocked", b.already_blocked));
+        out.push_str(&say!(
+            ", {} already blocked",
+            ", {} zaten engelli",
+            b.already_blocked
+        ));
     }
     out
 }
@@ -390,16 +406,20 @@ pub fn parse_file(text: &str, emergency: &EmergencyList, already: &BlockSet) -> 
 /// line skipped", or "No new numbers to block".
 pub fn import_text(f: &FileImport) -> String {
     if f.bulk.to_block.is_empty() {
-        return "No new numbers to block".to_owned();
+        return pick("No new numbers to block", "Engellenecek yeni numara yok").to_owned();
     }
     let mut out = bulk_text(&f.bulk);
     if f.skipped_lines > 0 {
-        let noun = if f.skipped_lines == 1 {
-            "line"
-        } else {
-            "lines"
+        let noun = match f.skipped_lines {
+            1 => pick("line", "satır"),
+            _ => pick("lines", "satır"),
         };
-        out.push_str(&format!(", {} {noun} skipped", f.skipped_lines));
+        out.push_str(&say!(
+            ", {} {} skipped",
+            ", {} {} atlandı",
+            f.skipped_lines,
+            noun
+        ));
     }
     out
 }
@@ -407,29 +427,43 @@ pub fn import_text(f: &FileImport) -> String {
 /// Title and message of the "Unblock all" confirmation.
 pub fn unblock_all_text(n: usize) -> (String, String) {
     let message = if n == 1 {
-        "1 number can call and text you again.".to_owned()
+        pick(
+            "1 number can call and text you again.",
+            "1 numara sizi yeniden arayabilir ve size mesaj gönderebilir.",
+        )
+        .to_owned()
     } else {
-        format!("{n} numbers can call and text you again.")
+        say!(
+            "{n} numbers can call and text you again.",
+            "{n} numara sizi yeniden arayabilir ve size mesaj gönderebilir."
+        )
     };
-    ("Unblock all numbers?".to_owned(), message)
+    (
+        pick(
+            "Unblock all numbers?",
+            "Tüm numaraların engeli kaldırılsın mı?",
+        )
+        .to_owned(),
+        message,
+    )
 }
 
 fn count_numbers(n: usize) -> String {
     if n == 1 {
-        "1 number".to_owned()
+        pick("1 number", "1 numara").to_owned()
     } else {
-        format!("{n} numbers")
+        say!("{n} numbers", "{n} numara")
     }
 }
 
 /// The pill after "Unblock all" (`n` numbers were unblocked).
 pub fn unblocked_all_text(n: usize) -> String {
-    format!("Unblocked {}", count_numbers(n))
+    say!("Unblocked {}", "{}nın engeli kaldırıldı", count_numbers(n))
 }
 
 /// The pill after Undo of "Unblock all" (`n` numbers were blocked again).
 pub fn blocked_again_text(n: usize) -> String {
-    format!("Blocked {}", count_numbers(n))
+    say!("Blocked {}", "{} engellendi", count_numbers(n))
 }
 
 #[cfg(test)]
@@ -792,5 +826,62 @@ mod tests {
         f.bulk.already_blocked = 0;
         f.skipped_lines = 0;
         assert_eq!(import_text(&f), "Blocked 12 numbers");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        crate::lang::with(crate::lang::Lang::Tr, || {
+            let r = row(1, "+905321112233", "+905321112233");
+            assert_eq!(
+                numbers_line(&r, None).aria,
+                "+90 532 111 22 33, Engellenen numara. Engeli kaldır"
+            );
+            assert_eq!(numbers_line(&r, Some("Ayşe")).title, "Ayşe");
+            assert_eq!(
+                reason_text(Some(BlockReason::User)),
+                Some("Sizin tarafınızdan engellendi")
+            );
+            assert_eq!(
+                reason_text(Some(BlockReason::System)),
+                Some("Sistem tarafından engellendi")
+            );
+            let call = CallLogEntry {
+                kind: crate::wire::CallLogKind::Blocked,
+                ..CallLogEntry::default()
+            };
+            assert_eq!(
+                call_line(&call, None, "Dün").aria,
+                "Bilinmeyen numara, engellenen arama, Dün"
+            );
+            assert_eq!(
+                list_text(std::slice::from_ref(&r), |_| None),
+                "Engellenen numaralar\n+90 532 111 22 33"
+            );
+            let mut f = FileImport::default();
+            assert_eq!(import_text(&f), "Engellenecek yeni numara yok");
+            f.bulk.to_block = vec!["1".into(), "2".into()];
+            f.bulk.already_blocked = 3;
+            f.skipped_lines = 1;
+            assert_eq!(
+                import_text(&f),
+                "2 numara engellendi, 3 zaten engelli, 1 satır atlandı"
+            );
+            assert_eq!(unblocked_all_text(1), "1 numaranın engeli kaldırıldı");
+            assert_eq!(unblocked_all_text(4), "4 numaranın engeli kaldırıldı");
+            assert_eq!(blocked_again_text(4), "4 numara engellendi");
+            assert_eq!(
+                unblock_all_text(1).1,
+                "1 numara sizi yeniden arayabilir ve size mesaj gönderebilir."
+            );
+            assert_eq!(
+                unblock_all_text(2),
+                (
+                    "Tüm numaraların engeli kaldırılsın mı?".to_owned(),
+                    "2 numara sizi yeniden arayabilir ve size mesaj gönderebilir.".to_owned(),
+                )
+            );
+            // The file stays the same in every language.
+            assert!(to_csv(&[r], |_| None).starts_with("number,name\r\n"));
+        });
     }
 }
