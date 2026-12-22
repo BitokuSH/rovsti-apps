@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.rosty.core.model.phone.FieldAction
 import dev.rosty.core.model.phone.SimAccount
+import dev.rosty.design.chrome.BackdropScope
 import dev.rosty.design.chrome.LocalContentInsets
 import dev.rosty.design.chrome.Toolbar
 import dev.rosty.design.chrome.ToolbarAction
@@ -263,71 +264,78 @@ internal fun KeypadContent(
     val fieldMenuOpen = remember { { r: Rect -> fieldMenu(r) } }
     val density = LocalDensity.current
 
-    BoxWithConstraints(modifier.fillMaxSize().testTag(KeypadTags.Root)) {
-        val top = insets.calculateTopPadding()
-        val bottom = insets.calculateBottomPadding() + KeypadMetrics.BarGap
-        val sizes =
-            remember(maxWidth, maxHeight, top, bottom, density.fontScale) {
-                KeypadLayout.compute(maxWidth.value, (maxHeight - top - bottom).value, density.fontScale)
-            }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(top = top, bottom = bottom),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.fillMaxWidth().height(sizes.fieldHeight.dp)) {
-                DialField(
-                    state = field,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = KeypadMetrics.FieldSide)
-                            .testTag(KeypadTags.Field),
-                    description = strings.fieldDescription,
-                    onLongPressOutside = fieldMenuOpen,
-                    onImeRequest = onImeRequest,
-                )
-                // The same glass toolbar capsule as the other tabs' top bars (Recents, Favorites, Contacts), not a lone
-                // round button, so the gear looks and sits the same on every tab.
-                val settingsLabel = strings.settings
-                val toolbar =
-                    remember(settingsLabel, onSettings) {
-                        persistentListOf(
-                            ToolbarAction("settings", RostyIcons.Gear, settingsLabel, onClick = onSettings),
+    // The glow is this page's own backdrop: the keys and the toolbar above it are glass over it.
+    BackdropScope(
+        modifier = modifier.fillMaxSize(),
+        content = { if (keypadGlass()) KeypadGlow() },
+        chrome = {
+            BoxWithConstraints(Modifier.fillMaxSize().testTag(KeypadTags.Root)) {
+                val top = insets.calculateTopPadding()
+                val bottom = insets.calculateBottomPadding() + KeypadMetrics.BarGap
+                val sizes =
+                    remember(maxWidth, maxHeight, top, bottom, density.fontScale) {
+                        KeypadLayout.compute(maxWidth.value, (maxHeight - top - bottom).value, density.fontScale)
+                    }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = top, bottom = bottom),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(sizes.fieldHeight.dp)) {
+                        DialField(
+                            state = field,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = KeypadMetrics.FieldSide)
+                                    .testTag(KeypadTags.Field),
+                            description = strings.fieldDescription,
+                            onLongPressOutside = fieldMenuOpen,
+                            onImeRequest = onImeRequest,
+                        )
+                        // The same glass toolbar capsule as the other tabs' top bars (Recents, Favorites, Contacts), not a lone
+                        // round button, so the gear looks and sits the same on every tab.
+                        val settingsLabel = strings.settings
+                        val toolbar =
+                            remember(settingsLabel, onSettings) {
+                                persistentListOf(
+                                    ToolbarAction("settings", RostyIcons.Gear, settingsLabel, onClick = onSettings),
+                                )
+                            }
+                        Toolbar(
+                            actions = toolbar,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = Spacing.gutter, top = KeypadMetrics.FieldTop)
+                                    .testTag(PhoneTags.SettingsButton),
                         )
                     }
-                Toolbar(
-                    actions = toolbar,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = Spacing.gutter, top = KeypadMetrics.FieldTop)
-                            .testTag(PhoneTags.SettingsButton),
-                )
+                    Suggestions(
+                        ui = ui,
+                        rows = sizes.suggestionRows,
+                        strings = strings,
+                        onPick = { onAction(KeypadAction.Suggestion(it)) },
+                        onMore = onMoreMatches,
+                        onAddContact = onAddContact,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                    KeysBlock(
+                        sizes = sizes,
+                        strings = strings,
+                        down = down,
+                        hold = hold,
+                        delete = delete,
+                        clear = clear,
+                        call = call,
+                        onCallMenu = onCallMenu,
+                        showDelete = ui.dialed.isNotEmpty(),
+                    )
+                }
             }
-            Suggestions(
-                ui = ui,
-                rows = sizes.suggestionRows,
-                strings = strings,
-                onPick = { onAction(KeypadAction.Suggestion(it)) },
-                onMore = onMoreMatches,
-                onAddContact = onAddContact,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-            KeysBlock(
-                sizes = sizes,
-                strings = strings,
-                down = down,
-                hold = hold,
-                delete = delete,
-                clear = clear,
-                call = call,
-                onCallMenu = onCallMenu,
-                showDelete = ui.dialed.isNotEmpty(),
-            )
-        }
-    }
+        },
+    )
 }
 
 @Composable

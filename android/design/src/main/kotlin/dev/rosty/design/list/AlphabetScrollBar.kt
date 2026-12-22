@@ -18,8 +18,6 @@ package dev.rosty.design.list
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -589,8 +587,9 @@ private fun AlphabetIndicator(
 ) {
     AnimatedVisibility(
         visible = visible && section != null,
-        enter = fadeIn() + scaleIn(),
-        exit = fadeOut() + scaleOut(),
+        // No fade: a half-transparent layer is cut at its bounds, which squares off the drop's shadow.
+        enter = scaleIn(),
+        exit = scaleOut(),
         modifier = Modifier.offset { IntOffset(0, offsetY()) },
     ) {
         Box(

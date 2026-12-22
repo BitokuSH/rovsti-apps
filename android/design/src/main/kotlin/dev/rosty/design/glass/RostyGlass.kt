@@ -41,6 +41,16 @@ enum class GlassPreset(
     /** Switch and slider thumbs, small selection pucks. */
     Thumb(GlassEffectConfig(blurRadius = 2f, lensHeight = 0.35f, lensAmount = 0.40f)),
 
+    /** The green call key of a dial pad: the same glass as its neighbours, stained like coloured glass in both themes. */
+    CallKey(
+        GlassEffectConfig(
+            lensHeight = 0.35f,
+            lensAmount = 0.40f,
+            surfaceTintColor = CallGreen,
+            surfaceOpacity = CallKeyTint,
+        ),
+    ),
+
     /**
      * The frosted discs of the call screens (Mute, Keypad, Audio ..., the collapse button): the Convx backdrop blur
      * of the call background under a white 20 % tint in both themes (a call screen is always dark), a 0.5 dp white
@@ -109,6 +119,8 @@ fun Modifier.rostyGlass(
     )
 }
 
+private val CallGreen = Color(0xFF34C759)
+private const val CallKeyTint = 0.90f
 private const val CallControlTint = 0.20f
 private const val CallControlRim = 0.35f
 private const val CallControlFallbackFill = 0.24f
