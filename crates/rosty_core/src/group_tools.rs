@@ -1,5 +1,10 @@
 //! Group utilities: who a group SMS or email goes to, and the .vcf file name.
 
+use crate::{
+    lang::{self, Lang},
+    say,
+};
+
 use std::collections::HashSet;
 
 use crate::{
@@ -93,17 +98,24 @@ pub fn email_address(addrs: &[String]) -> String {
 /// Pill text about members left out, or `None` when all are in.
 pub fn recipients_notice(kind: Kind, used: usize, missing: usize, capped: bool) -> Option<String> {
     let (what, cap) = match kind {
-        Kind::Sms => ("number", MAX_SMS),
-        Kind::Email => ("email", MAX_EMAIL),
+        Kind::Sms => (lang::pick("number", "numarası"), MAX_SMS),
+        Kind::Email => (lang::pick("email", "e-postası"), MAX_EMAIL),
     };
     let mut parts = Vec::new();
     if missing > 0 {
         let verb = if missing == 1 { "has" } else { "have" };
         let people = if missing == 1 { "person" } else { "people" };
-        parts.push(format!("{missing} {people} {verb} no {what}"));
+        parts.push(match lang::current() {
+            Lang::En => format!("{missing} {people} {verb} no {what}"),
+            Lang::Tr => format!("{missing} kişinin {what} yok"),
+        });
     }
     if capped {
-        parts.push(format!("Only the first {} are added", used.min(cap)));
+        parts.push(say!(
+            "Only the first {} are added",
+            "Yalnızca ilk {} kişi eklenir",
+            used.min(cap)
+        ));
     }
     (!parts.is_empty()).then(|| parts.join(". "))
 }
@@ -244,5 +256,21 @@ mod tests {
             "rosty-contacts-2026-11-07.vcf"
         );
         assert_eq!(group_file_name(&"a".repeat(100), today).len(), 64);
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(
+                recipients_notice(Kind::Sms, 3, 2, false).as_deref(),
+                Some("2 kişinin numarası yok")
+            );
+            let both = recipients_notice(Kind::Email, MAX_EMAIL, 1, true).expect("notice");
+            assert_eq!(
+                both,
+                format!("1 kişinin e-postası yok. Yalnızca ilk {MAX_EMAIL} kişi eklenir")
+            );
+        });
     }
 }

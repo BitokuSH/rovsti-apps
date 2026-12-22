@@ -4,6 +4,8 @@
 //! first pull only seeds the highest id seen, later pulls mark ids above it.
 //! Everything here is pure; the app stores the results in `ContactsPrefs`.
 
+use crate::{lang::pick, say};
+
 use serde::{Deserialize, Serialize};
 
 use crate::{contacts_view, wire::WireContact};
@@ -19,11 +21,23 @@ pub const WINDOW_DAYS: u16 = 30;
 const SAME_EVENT_MS: i64 = 60_000;
 const DAY_MS: i64 = 86_400_000;
 
-/// Confirm texts (title, body) for clearing the recently viewed list.
+/// Confirm texts (title, body) for clearing the recently viewed list, in English; [`clear_viewed`] has them in the
+/// current language.
 pub const CLEAR_VIEWED: (&str, &str) = (
     "Clear recently viewed?",
     "The contacts stay; only this list is cleared.",
 );
+
+/// Confirm texts (title, body) for clearing the recently viewed list.
+pub fn clear_viewed() -> (&'static str, &'static str) {
+    pick(
+        CLEAR_VIEWED,
+        (
+            "Son Görüntülenenler Temizlensin mi?",
+            "Kişiler kalır, yalnızca bu liste temizlenir.",
+        ),
+    )
+}
 
 /// The moment a contact was first seen by this app.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,15 +60,21 @@ impl RecentTab {
     /// The empty state (title, body) of the tab.
     pub fn empty(self) -> (&'static str, &'static str) {
         match self {
-            Self::Added => ("Nothing New", "No contacts added in the last 30 days"),
-            Self::Edited => ("Nothing Edited", "No contacts edited in the last 30 days"),
+            Self::Added => pick(
+                ("Nothing New", "No contacts added in the last 30 days"),
+                ("Yeni Kişi Yok", "Son 30 günde eklenen kişi yok"),
+            ),
+            Self::Edited => pick(
+                ("Nothing Edited", "No contacts edited in the last 30 days"),
+                ("Düzenlenen Kişi Yok", "Son 30 günde düzenlenen kişi yok"),
+            ),
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Added => "Added",
-            Self::Edited => "Edited",
+            Self::Added => pick("Added", "Eklenenler"),
+            Self::Edited => pick("Edited", "Düzenlenenler"),
         }
     }
 }
@@ -144,9 +164,12 @@ pub fn edited<'a>(
 /// The Recent entry's (title, subtitle) for the counts.
 pub fn entry_title(added: usize, edited: usize) -> (&'static str, String) {
     match (added, edited) {
-        (a, 0) => ("Recently added", a.to_string()),
-        (0, e) => ("Recently edited", e.to_string()),
-        (a, e) => ("Recent", format!("{a} added · {e} edited")),
+        (a, 0) => (pick("Recently added", "Son eklenenler"), a.to_string()),
+        (0, e) => (pick("Recently edited", "Son düzenlenenler"), e.to_string()),
+        (a, e) => (
+            pick("Recent", "Son değişiklikler"),
+            say!("{a} added · {e} edited", "{a} eklendi · {e} düzenlendi"),
+        ),
     }
 }
 
@@ -325,5 +348,24 @@ mod tests {
         assert_eq!(got, vec![3, 1]);
         assert_eq!(forget_viewed(&keys(&["a", "b"]), "a"), keys(&["b"]));
         assert!(CLEAR_VIEWED.0.ends_with('?'));
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(entry_title(2, 0), ("Son eklenenler", "2".to_owned()));
+            assert_eq!(entry_title(0, 3).0, "Son düzenlenenler");
+            assert_eq!(
+                entry_title(2, 3),
+                ("Son değişiklikler", "2 eklendi · 3 düzenlendi".to_owned())
+            );
+            assert_eq!(
+                RecentTab::ALL.map(RecentTab::label),
+                ["Eklenenler", "Düzenlenenler"]
+            );
+            assert_eq!(RecentTab::Added.empty().1, "Son 30 günde eklenen kişi yok");
+            assert_eq!(clear_viewed().0, "Son Görüntülenenler Temizlensin mi?");
+        });
     }
 }

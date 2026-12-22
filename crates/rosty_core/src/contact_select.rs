@@ -1,6 +1,8 @@
 //! Select mode in the Contacts list: caps, export ids, group changes, notices
 //! and the plain-text form of a contact for the clipboard.
 
+use crate::{lang::pick, say};
+
 use std::collections::BTreeSet;
 
 use crate::contact_dates;
@@ -11,9 +13,9 @@ pub const MAX_SELECTED: usize = 500;
 
 fn contacts(n: usize) -> String {
     if n == 1 {
-        "1 contact".to_owned()
+        pick("1 contact", "1 kişi").to_owned()
     } else {
-        format!("{n} contacts")
+        say!("{n} contacts", "{n} kişi")
     }
 }
 
@@ -57,32 +59,37 @@ pub fn select_bar_actions(n: usize, has_groups: bool) -> Vec<SelectAction> {
 /// The header title of select mode.
 pub fn title(n: usize) -> String {
     if n == 0 {
-        "Select contacts".to_owned()
+        pick("Select contacts", "Kişi seçin").to_owned()
     } else {
-        format!("{n} selected")
+        say!("{n} selected", "{n} seçili")
     }
 }
 
 /// Shown when the selection hit its cap.
 pub fn cap_notice() -> String {
-    format!(
+    say!(
         "You can select up to {} contacts",
+        "En fazla {} kişi seçebilirsiniz",
         crate::multi_select::MAX_SELECTED
     )
 }
 
 /// "Starred 3 contacts" / "Unstarred 1 contact".
 pub fn starred_notice(n: usize, star: bool) -> String {
-    let verb = if star { "Starred" } else { "Unstarred" };
-    format!("{verb} {}", contacts(n))
+    let who = contacts(n);
+    if star {
+        say!("Starred {who}", "{who} Favorilere eklendi")
+    } else {
+        say!("Unstarred {who}", "{who} Favorilerden çıkarıldı")
+    }
 }
 
 /// The pill after a delete: the Undo button rides on it.
 pub fn deleted_notice(n: usize) -> String {
     if n == 1 {
-        "Contact deleted.".to_owned()
+        pick("Contact deleted.", "Kişi silindi.").to_owned()
     } else {
-        format!("{n} contacts deleted.")
+        say!("{n} contacts deleted.", "{n} kişi silindi.")
     }
 }
 
@@ -127,7 +134,10 @@ pub fn added_with_skipped(n: usize, group_title: &str, skipped: usize) -> String
     if skipped == 0 {
         base
     } else {
-        format!("{base}. {skipped} skipped: other account")
+        say!(
+            "{base}. {skipped} skipped: other account",
+            "{base}. {skipped} kişi atlandı: başka hesapta"
+        )
     }
 }
 
@@ -157,15 +167,22 @@ pub fn add_to_group_change(group_members: &[i64], selected: &[i64]) -> Selection
 /// contacts actually added).
 pub fn added_notice(n: usize, group_title: &str) -> String {
     if n == 0 {
-        format!("They are all in {group_title} already")
+        say!(
+            "They are all in {group_title} already",
+            "Hepsi zaten bu grupta: {group_title}"
+        )
     } else {
-        format!("Added {} to {group_title}", contacts(n))
+        say!(
+            "Added {} to {group_title}",
+            "{} eklendi: {group_title}",
+            contacts(n)
+        )
     }
 }
 
 /// "Saved 4 contacts to the file".
 pub fn exported_notice(n: usize) -> String {
-    format!("Saved {} to the file", contacts(n))
+    say!("Saved {} to the file", "{} dosyaya kaydedildi", contacts(n))
 }
 
 /// File name for exporting `n` selected contacts, same shape as
@@ -186,14 +203,20 @@ pub fn selection_file_name(n: usize, today: (i32, u8, u8)) -> String {
 /// Title and body of the delete confirmation.
 pub fn delete_confirm(n: usize) -> (String, String) {
     let title = if n == 1 {
-        "Delete this contact?".to_owned()
+        pick("Delete this contact?", "Bu kişi silinsin mi?").to_owned()
     } else {
-        format!("Delete {n} contacts?")
+        say!("Delete {n} contacts?", "{n} kişi silinsin mi?")
     };
     let body = if n == 1 {
-        "It is removed from the phone and from its accounts."
+        pick(
+            "It is removed from the phone and from its accounts.",
+            "Telefondan ve hesaplarından kaldırılır.",
+        )
     } else {
-        "They are removed from the phone and from their accounts."
+        pick(
+            "They are removed from the phone and from their accounts.",
+            "Telefondan ve hesaplarından kaldırılırlar.",
+        )
     };
     (title, body.to_owned())
 }
@@ -251,7 +274,7 @@ pub fn full_text(d: &ContactDraft) -> String {
         .map(|w| w.trim())
         .filter(|w| !w.is_empty())
     {
-        lines.push(format!("Website: {site}"));
+        lines.push(say!("Website: {site}", "Web sitesi: {site}"));
     }
     for e in &d.events {
         let when = match contact_dates::parse(&e.date) {
@@ -277,8 +300,8 @@ pub enum ShareFormat {
 impl ShareFormat {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Vcf => ".vcf file",
-            Self::Text => "Text",
+            Self::Vcf => pick(".vcf file", ".vcf dosyası"),
+            Self::Text => pick("Text", "Metin"),
         }
     }
 }
@@ -297,22 +320,30 @@ pub fn share_text(drafts: &[ContactDraft]) -> String {
         .map(full_text)
         .collect();
     if drafts.len() > MAX_TEXT_CONTACTS {
-        parts.push(format!("… and {} more", drafts.len() - MAX_TEXT_CONTACTS));
+        parts.push(say!(
+            "… and {} more",
+            "… ve {} kişi daha",
+            drafts.len() - MAX_TEXT_CONTACTS
+        ));
     }
     parts.join("\n\n")
 }
 
 /// The pill after sharing text.
 pub fn shared_text_notice(n: usize) -> String {
-    format!("Shared {} as text", contacts(n))
+    say!(
+        "Shared {} as text",
+        "{} metin olarak paylaşıldı",
+        contacts(n)
+    )
 }
 
 pub fn copied_contact_notice() -> &'static str {
-    "Contact copied"
+    pick("Contact copied", "Kişi kopyalandı")
 }
 
 pub fn copied_vcard_notice() -> &'static str {
-    "vCard copied"
+    pick("vCard copied", "vCard kopyalandı")
 }
 
 #[cfg(test)]
@@ -517,5 +548,38 @@ mod tests {
     fn shared_text_notice_plural() {
         assert_eq!(shared_text_notice(1), "Shared 1 contact as text");
         assert_eq!(shared_text_notice(3), "Shared 3 contacts as text");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(title(0), "Kişi seçin");
+            assert_eq!(title(3), "3 seçili");
+            assert_eq!(starred_notice(3, true), "3 kişi Favorilere eklendi");
+            assert_eq!(starred_notice(1, false), "1 kişi Favorilerden çıkarıldı");
+            assert_eq!(deleted_notice(2), "2 kişi silindi.");
+            assert_eq!(delete_confirm(1).0, "Bu kişi silinsin mi?");
+            assert_eq!(delete_confirm(2).0, "2 kişi silinsin mi?");
+            assert_eq!(
+                added_with_skipped(2, "Aile", 1),
+                "2 kişi eklendi: Aile. 1 kişi atlandı: başka hesapta"
+            );
+            assert_eq!(added_notice(0, "Aile"), "Hepsi zaten bu grupta: Aile");
+            assert_eq!(exported_notice(4), "4 kişi dosyaya kaydedildi");
+            assert_eq!(shared_text_notice(4), "4 kişi metin olarak paylaşıldı");
+            let mut ada = d(1, "Ada");
+            ada.numbers = vec![DraftField::new("0555", FieldKind::Mobile)];
+            ada.emails.clear();
+            ada.websites = vec!["a.com".into()];
+            ada.events = vec![DraftEvent::new("1990-09-21", EventKind::Birthday)];
+            let text = full_text(&ada);
+            assert!(
+                text.contains("Cep: 0555\nWeb sitesi: a.com\nDoğum günü: 21 Eyl 1990"),
+                "{text}"
+            );
+            let many = vec![ada; MAX_TEXT_CONTACTS + 2];
+            assert!(share_text(&many).ends_with("… ve 2 kişi daha"));
+        });
     }
 }

@@ -5,6 +5,11 @@
 //! is platform-free: the Phone app wraps these plain values in `SharedString`s.
 
 use crate::{
+    lang::{self, Lang, pick},
+    say,
+};
+
+use crate::{
     PhoneNumber, avatar,
     call::format_number,
     search::fold,
@@ -49,7 +54,7 @@ impl NumberVm {
                 .as_deref()
                 .map(str::trim)
                 .filter(|l| !l.is_empty())
-                .map_or_else(|| "Other".to_owned(), capitalised),
+                .map_or_else(|| pick("Other", "Diğer").to_owned(), capitalised),
             default: n.default,
         }
     }
@@ -65,6 +70,12 @@ fn typed_grouping(raw: &str) -> Option<String> {
 }
 
 fn capitalised(label: &str) -> String {
+    // Turkish capitalises "i" with its dot: "iş" is "İş".
+    if lang::current() == Lang::Tr
+        && let Some(rest) = label.strip_prefix('i')
+    {
+        return format!("İ{rest}");
+    }
     let mut chars = label.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
@@ -179,7 +190,12 @@ pub fn build_rows_styled<'a>(
             }
             (numbers.len() > 1).then(|| {
                 let lead = numbers.iter().find(|n| n.default).unwrap_or(&numbers[0]);
-                format!("{} and {} more", lead.label, numbers.len() - 1)
+                say!(
+                    "{} and {} more",
+                    "{} ve {} numara daha",
+                    lead.label,
+                    numbers.len() - 1
+                )
             })
         });
         let header = sections && out.last().is_none_or(|prev| prev.letter != letter);
@@ -330,9 +346,9 @@ pub fn contact_text(name: &str, numbers: &[NumberVm]) -> String {
 /// Feedback after copying `n` numbers.
 pub fn copied_numbers_text(n: usize) -> String {
     if n == 1 {
-        "Copied number".to_owned()
+        pick("Copied number", "Numara kopyalandı").to_owned()
     } else {
-        format!("Copied {n} numbers")
+        say!("Copied {n} numbers", "{n} numara kopyalandı")
     }
 }
 
@@ -414,14 +430,12 @@ pub fn recent_when(updated_ms: i64, now_ms: i64, tz_offset_s: i32) -> String {
     use crate::contact_dates::{local_day, local_ymd};
     let ago = local_day(now_ms, tz_offset_s) - local_day(updated_ms, tz_offset_s);
     match ago {
-        i64::MIN..=0 => "Today".to_owned(),
-        1 => "Yesterday".to_owned(),
-        2..=6 => format!("{ago} days ago"),
+        i64::MIN..=0 => pick("Today", "Bugün").to_owned(),
+        1 => pick("Yesterday", "Dün").to_owned(),
+        2..=6 => say!("{ago} days ago", "{ago} gün önce"),
         _ => {
             let (_, m, d) = local_ymd(updated_ms, tz_offset_s);
-            let month = [
-                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-            ][(usize::from(m)).saturating_sub(1).min(11)];
+            let month = lang::month_short(u32::from(m));
             format!("{d} {month}")
         }
     }
@@ -858,5 +872,47 @@ mod tests {
         assert_eq!(super::first_row_of(&rows, '#'), Some(5));
         assert_eq!(super::first_row_of(&rows, 'C'), None);
         assert_eq!(super::first_row_of(&[], 'A'), None);
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let label = |label: Option<&str>| {
+                NumberVm::from_wire(&WireNumber {
+                    raw: "0555".into(),
+                    label: label.map(str::to_owned),
+                    default: false,
+                    normalized: None,
+                })
+                .label
+            };
+            assert_eq!(
+                [None, Some("iş"), Some("Cep"), Some("okul")].map(label),
+                ["Diğer", "İş", "Cep", "Okul"]
+            );
+            let number = |raw: &str| WireNumber {
+                raw: raw.into(),
+                label: Some("Cep".into()),
+                default: false,
+                normalized: None,
+            };
+            let ada = WireContact {
+                display_name: "Ada".into(),
+                numbers: vec![number("0555"), number("0556"), number("0557")],
+                ..WireContact::default()
+            };
+            assert_eq!(
+                build_rows([&ada], "")[0].subtitle.as_deref(),
+                Some("Cep ve 2 numara daha")
+            );
+            assert_eq!(copied_numbers_text(1), "Numara kopyalandı");
+            assert_eq!(copied_numbers_text(3), "3 numara kopyalandı");
+            const DAY: i64 = 86_400_000;
+            // 2024-03-10.
+            let now = 19_792 * DAY;
+            let when = [0, 1, 3, 30].map(|ago| recent_when(now - ago * DAY, now, 0));
+            assert_eq!(when, ["Bugün", "Dün", "3 gün önce", "9 Şub"]);
+        });
     }
 }

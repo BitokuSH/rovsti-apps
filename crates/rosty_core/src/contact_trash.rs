@@ -1,6 +1,8 @@
 //! A local trash for deleted contacts: they are kept as drafts for a while so
 //! they can be restored.
 
+use crate::{lang::pick, say};
+
 use serde::{Deserialize, Serialize};
 
 use crate::contact_edit::{Account, ContactDraft, Group};
@@ -143,46 +145,50 @@ pub fn days_left(deleted_ms: i64, now_ms: i64) -> u32 {
 /// "30 days left", "1 day left", or "Deleted today" when the entry is new.
 pub fn left_text(deleted_ms: i64, now_ms: i64) -> String {
     if (now_ms - deleted_ms) < DAY_MS {
-        return "Deleted today".to_string();
+        return pick("Deleted today", "Bugün silindi").to_string();
     }
     match days_left(deleted_ms, now_ms) {
-        1 => "1 day left".to_string(),
-        n => format!("{n} days left"),
+        1 => pick("1 day left", "1 gün kaldı").to_string(),
+        n => say!("{n} days left", "{n} gün kaldı"),
     }
 }
 
 fn contacts(n: usize) -> String {
     if n == 1 {
-        "1 contact".to_string()
+        pick("1 contact", "1 kişi").to_string()
     } else {
-        format!("{n} contacts")
+        say!("{n} contacts", "{n} kişi")
     }
 }
 
 /// Pill after a delete.
 pub fn moved_notice(n: usize) -> String {
     if n == 1 {
-        "Moved to Trash".to_string()
+        pick("Moved to Trash", "Çöp Kutusu'na taşındı").to_string()
     } else {
-        format!("Moved {n} contacts to Trash")
+        say!(
+            "Moved {n} contacts to Trash",
+            "{n} kişi Çöp Kutusu'na taşındı"
+        )
     }
 }
 
 /// Pill after a restore.
 pub fn restored_notice(n: usize) -> String {
     if n == 1 {
-        "Contact restored".to_string()
+        pick("Contact restored", "Kişi geri yüklendi").to_string()
     } else {
-        format!("Restored {n} contacts")
+        say!("Restored {n} contacts", "{n} kişi geri yüklendi")
     }
 }
 
 /// Title and message for "Empty Trash".
 pub fn empty_confirm(n: usize) -> (String, String) {
     (
-        "Empty Trash?".to_string(),
-        format!(
+        pick("Empty Trash?", "Çöp Kutusu Boşaltılsın mı?").to_string(),
+        say!(
             "{} will be deleted for good. This can't be undone.",
+            "{} kalıcı olarak silinecek. Bu işlem geri alınamaz.",
             contacts(n)
         ),
     )
@@ -191,9 +197,10 @@ pub fn empty_confirm(n: usize) -> (String, String) {
 /// Title and message for "Delete forever" on selected entries.
 pub fn forever_confirm(n: usize) -> (String, String) {
     (
-        "Delete forever?".to_string(),
-        format!(
+        pick("Delete forever?", "Kalıcı Olarak Silinsin mi?").to_string(),
+        say!(
             "{} will be deleted for good. This can't be undone.",
+            "{} kalıcı olarak silinecek. Bu işlem geri alınamaz.",
             contacts(n)
         ),
     )
@@ -334,5 +341,25 @@ mod tests {
         );
         assert!(empty_confirm(1).1.starts_with("1 contact will"));
         assert!(forever_confirm(2).1.starts_with("2 contacts will"));
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(left_text(0, 0), "Bugün silindi");
+            assert_eq!(
+                left_text(0, 2 * DAY_MS),
+                format!("{} gün kaldı", RETENTION_DAYS - 2)
+            );
+            assert_eq!(moved_notice(1), "Çöp Kutusu'na taşındı");
+            assert_eq!(moved_notice(3), "3 kişi Çöp Kutusu'na taşındı");
+            assert_eq!(restored_notice(2), "2 kişi geri yüklendi");
+            assert_eq!(
+                empty_confirm(4).1,
+                "4 kişi kalıcı olarak silinecek. Bu işlem geri alınamaz."
+            );
+            assert_eq!(forever_confirm(1).0, "Kalıcı Olarak Silinsin mi?");
+        });
     }
 }

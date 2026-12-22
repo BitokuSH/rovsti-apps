@@ -1,6 +1,11 @@
 //! Per-contact ringtone and "send to voicemail", and the spec of a pinned
 //! Home screen shortcut. Pure: the Kotlin side reads and writes the provider.
 
+use crate::{
+    lang::{self, Lang, pick},
+    say,
+};
+
 use serde::{Deserialize, Serialize};
 
 /// What the contacts provider holds for one contact (the Kotlin reply).
@@ -21,11 +26,11 @@ pub fn parse(json: &str) -> Result<ContactOptions, serde_json::Error> {
 /// The ringtone as the card shows it.
 pub fn ringtone_text(o: &ContactOptions) -> String {
     match o.ringtone_uri.as_deref() {
-        None => "Default".to_owned(),
-        Some("") => "Silent".to_owned(),
+        None => pick("Default", "Varsayılan").to_owned(),
+        Some("") => pick("Silent", "Sessiz").to_owned(),
         Some(_) => match o.ringtone_title.as_deref().map(str::trim) {
             Some(t) if !t.is_empty() => t.to_owned(),
-            _ => "Custom".to_owned(),
+            _ => pick("Custom", "Özel").to_owned(),
         },
     }
 }
@@ -39,26 +44,46 @@ pub fn voicemail_confirm(name: &str) -> (String, String) {
         name
     };
     (
-        format!("Send {}'s calls to voicemail?", first_word(who)),
-        "Their calls won't ring this phone.".to_owned(),
+        match lang::current() {
+            Lang::En => format!("Send {}'s calls to voicemail?", first_word(who)),
+            Lang::Tr if name.is_empty() => {
+                "Bu kişinin aramaları sesli mesaja gönderilsin mi?".to_owned()
+            }
+            // "kişisinden" carries the suffix, so the name stays as typed.
+            Lang::Tr => format!(
+                "{} kişisinden gelen aramalar sesli mesaja gönderilsin mi?",
+                first_word(name)
+            ),
+        },
+        pick(
+            "Their calls won't ring this phone.",
+            "Aramaları bu telefonu çaldırmayacak.",
+        )
+        .to_owned(),
     )
 }
 
 /// Feedback after a ringtone change.
 pub fn ringtone_notice(o: &ContactOptions) -> String {
     match ringtone_text(o).as_str() {
-        "Default" => "Ringtone reset to default".to_owned(),
-        "Silent" => "Ringtone set to silent".to_owned(),
-        t => format!("Ringtone set to {t}"),
+        t if t == pick("Default", "Varsayılan") => pick(
+            "Ringtone reset to default",
+            "Zil sesi varsayılana döndürüldü",
+        )
+        .to_owned(),
+        t if t == pick("Silent", "Sessiz") => {
+            pick("Ringtone set to silent", "Zil sesi kapatıldı").to_owned()
+        }
+        t => say!("Ringtone set to {t}", "Zil sesi ayarlandı: {t}"),
     }
 }
 
 /// Feedback after the voicemail switch.
 pub fn voicemail_notice(on: bool) -> &'static str {
     if on {
-        "Calls go to voicemail"
+        pick("Calls go to voicemail", "Aramalar sesli mesaja gidiyor")
     } else {
-        "Calls ring again"
+        pick("Calls ring again", "Aramalar yeniden çalıyor")
     }
 }
 
@@ -101,7 +126,10 @@ pub fn shortcut(
         .filter(|k| !k.is_empty())
         .map_or_else(|| contact_id.to_string(), str::to_owned);
     let (short, long) = if name.is_empty() {
-        ("Contact", "Contact")
+        {
+            let unnamed = pick("Contact", "Kişi");
+            (unnamed, unnamed)
+        }
     } else {
         (clip(first_word(name), SHORT_MAX), clip(name, LONG_MAX))
     };
@@ -117,9 +145,12 @@ pub fn shortcut(
 /// Feedback after asking the launcher to pin.
 pub fn pin_notice(ok: bool) -> &'static str {
     if ok {
-        "Added to Home screen"
+        pick("Added to Home screen", "Ana ekrana eklendi")
     } else {
-        "Your launcher can't add shortcuts"
+        pick(
+            "Your launcher can't add shortcuts",
+            "Ana ekranınız kısayol ekleyemiyor",
+        )
     }
 }
 
@@ -201,5 +232,38 @@ mod tests {
     fn pin_notices() {
         assert_eq!(pin_notice(true), "Added to Home screen");
         assert_eq!(pin_notice(false), "Your launcher can't add shortcuts");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let with_uri = |uri: Option<&str>, title: Option<&str>| ContactOptions {
+                ringtone_uri: uri.map(str::to_owned),
+                ringtone_title: title.map(str::to_owned),
+                to_voicemail: false,
+            };
+            let notice = |uri, title| ringtone_notice(&with_uri(uri, title));
+            assert_eq!(notice(None, None), "Zil sesi varsayılana döndürüldü");
+            assert_eq!(notice(Some(""), None), "Zil sesi kapatıldı");
+            assert_eq!(
+                notice(Some("content://x"), Some("Deniz")),
+                "Zil sesi ayarlandı: Deniz"
+            );
+            assert_eq!(ringtone_text(&with_uri(Some("content://x"), None)), "Özel");
+            assert_eq!(
+                voicemail_confirm("Ayşe Yılmaz").0,
+                "Ayşe kişisinden gelen aramalar sesli mesaja gönderilsin mi?"
+            );
+            assert_eq!(
+                voicemail_confirm(" ").0,
+                "Bu kişinin aramaları sesli mesaja gönderilsin mi?"
+            );
+            let pin = shortcut(7, None, "", None);
+            assert_eq!(
+                (pin.short_label.as_str(), pin.id.as_str()),
+                ("Kişi", "contact-7")
+            );
+        });
     }
 }

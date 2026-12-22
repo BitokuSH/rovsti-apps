@@ -1,6 +1,8 @@
 //! Contacts shared to the app or opened with it: a `.vcf` file, a contacts
 //! `.csv` (Google or Outlook) or plain text.
 
+use crate::lang::pick;
+
 use crate::contact_csv;
 use crate::contact_edit::ContactDraft;
 use crate::contact_scan::{self, Scanned};
@@ -105,9 +107,12 @@ pub fn from_text(text: &str) -> Intake {
 /// The pill for an intake that cannot be used.
 pub fn notice(i: &Intake) -> Option<&'static str> {
     match i {
-        Intake::NotContacts => Some("This file has no contacts"),
-        Intake::TooBig => Some("This file is too big to open"),
-        Intake::Unreadable => Some("Can't read this file"),
+        Intake::NotContacts => Some(pick("This file has no contacts", "Bu dosyada kişi yok")),
+        Intake::TooBig => Some(pick(
+            "This file is too big to open",
+            "Bu dosya açılamayacak kadar büyük",
+        )),
+        Intake::Unreadable => Some(pick("Can't read this file", "Bu dosya okunamıyor")),
         Intake::Cards(_) | Intake::Single(_) => None,
     }
 }
@@ -204,5 +209,17 @@ mod tests {
             Intake::Single(Scanned::Number("0532 111 22 33".into()))
         );
         assert_eq!(from_text("hello"), Intake::NotContacts);
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(notice(&Intake::NotContacts), Some("Bu dosyada kişi yok"));
+            assert_eq!(
+                notice(&Intake::TooBig),
+                Some("Bu dosya açılamayacak kadar büyük")
+            );
+        });
     }
 }

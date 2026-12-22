@@ -6,6 +6,8 @@
 //! transitive, so A~B and B~C put all three in one group. Hashing keeps the
 //! search linear in the number of contacts.
 
+use crate::{lang::pick, say};
+
 use std::collections::HashMap;
 
 use crate::{
@@ -25,9 +27,9 @@ pub enum DupReason {
 impl DupReason {
     pub fn label(self) -> &'static str {
         match self {
-            Self::SameNumber => "Same number",
-            Self::SameEmail => "Same email",
-            Self::SameName => "Same name",
+            Self::SameNumber => pick("Same number", "Aynı numara"),
+            Self::SameEmail => pick("Same email", "Aynı e-posta"),
+            Self::SameName => pick("Same name", "Aynı ad"),
         }
     }
 
@@ -260,15 +262,15 @@ pub fn merge(keeper: &ContactDraft, others: &[ContactDraft]) -> ContactDraft {
 /// The line above the duplicates list.
 pub fn summary(groups: &[DupGroup]) -> String {
     match groups.len() {
-        0 => "No duplicates found".to_owned(),
-        1 => "1 possible duplicate".to_owned(),
-        n => format!("{n} possible duplicates"),
+        0 => pick("No duplicates found", "Yinelenen kişi bulunamadı").to_owned(),
+        1 => pick("1 possible duplicate", "1 olası yinelenen kişi").to_owned(),
+        n => say!("{n} possible duplicates", "{n} olası yinelenen kişi"),
     }
 }
 
 /// The toast after merging `n` contacts into one.
 pub fn merged_notice(n: usize) -> String {
-    format!("Merged {n} contacts")
+    say!("Merged {n} contacts", "{n} kişi birleştirildi")
 }
 
 #[cfg(test)]
@@ -477,5 +479,21 @@ mod tests {
         assert_eq!(merged_notice(3), "Merged 3 contacts");
         assert_eq!(DupReason::SameNumber.label(), "Same number");
         assert_eq!(DupReason::SameEmail.label(), "Same email");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(DupReason::SameEmail.label(), "Aynı e-posta");
+            assert_eq!(summary(&[]), "Yinelenen kişi bulunamadı");
+            let g = DupGroup {
+                ids: vec![1, 2],
+                reason: DupReason::SameName,
+            };
+            assert_eq!(summary(std::slice::from_ref(&g)), "1 olası yinelenen kişi");
+            assert_eq!(summary(&[g.clone(), g]), "2 olası yinelenen kişi");
+            assert_eq!(merged_notice(3), "3 kişi birleştirildi");
+        });
     }
 }

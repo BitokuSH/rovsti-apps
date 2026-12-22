@@ -1,6 +1,8 @@
 //! Frequently contacted people: the local call log of the last 30 days,
 //! matched to contacts, without starred ones (those are on Favorites already).
 
+use crate::lang::{self, Lang};
+
 use std::collections::HashMap;
 
 use crate::call_stats::{StatCall, StatDir};
@@ -118,7 +120,10 @@ pub fn rank(
 /// The line under a person: "5 calls in the last 30 days".
 pub fn subtitle(f: &Frequent) -> String {
     let noun = if f.calls == 1 { "call" } else { "calls" };
-    format!("{} {noun} in the last 30 days", f.calls)
+    match lang::current() {
+        Lang::En => format!("{} {noun} in the last 30 days", f.calls),
+        Lang::Tr => format!("Son 30 günde {} arama", f.calls),
+    }
 }
 
 #[cfg(test)]
@@ -296,5 +301,18 @@ mod tests {
         assert_eq!(subtitle(&f), "5 calls in the last 30 days");
         let f = Frequent { calls: 1, ..f };
         assert_eq!(subtitle(&f), "1 call in the last 30 days");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let f = Frequent {
+                contact_id: 1,
+                calls: 5,
+                last_ms: NOW,
+            };
+            assert_eq!(subtitle(&f), "Son 30 günde 5 arama");
+        });
     }
 }

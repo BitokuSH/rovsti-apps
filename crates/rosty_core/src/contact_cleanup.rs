@@ -1,5 +1,7 @@
 //! Clean up page filters: contacts without a number, a name, a photo or a group.
 
+use crate::lang::pick;
+
 use std::collections::HashSet;
 
 use crate::contact_edit::ContactDraft;
@@ -17,10 +19,10 @@ impl Cleanup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::NoNumber => "No number",
-            Self::NoName => "No name",
-            Self::NoPhoto => "No photo",
-            Self::NoGroup => "Not in a group",
+            Self::NoNumber => pick("No number", "Numarasız"),
+            Self::NoName => pick("No name", "Adsız"),
+            Self::NoPhoto => pick("No photo", "Fotoğrafsız"),
+            Self::NoGroup => pick("Not in a group", "Grupsuz"),
         }
     }
 }
@@ -57,10 +59,10 @@ pub fn counts(drafts: &[ContactDraft], photo_ids: &HashSet<i64>) -> [usize; 4] {
 /// Shown when a filter has no matches.
 pub fn empty_text(c: Cleanup) -> String {
     match c {
-        Cleanup::NoNumber => "Every contact has a number",
-        Cleanup::NoName => "Every contact has a name",
-        Cleanup::NoPhoto => "Every contact has a photo",
-        Cleanup::NoGroup => "Every contact is in a group",
+        Cleanup::NoNumber => pick("Every contact has a number", "Her kişinin numarası var"),
+        Cleanup::NoName => pick("Every contact has a name", "Her kişinin adı var"),
+        Cleanup::NoPhoto => pick("Every contact has a photo", "Her kişinin fotoğrafı var"),
+        Cleanup::NoGroup => pick("Every contact is in a group", "Her kişi bir grupta"),
     }
     .to_owned()
 }
@@ -148,5 +150,17 @@ mod tests {
         for c in Cleanup::ALL {
             assert!(!empty_text(c).is_empty());
         }
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(
+                Cleanup::ALL.map(Cleanup::label),
+                ["Numarasız", "Adsız", "Fotoğrafsız", "Grupsuz"]
+            );
+            assert_eq!(empty_text(Cleanup::NoGroup), "Her kişi bir grupta");
+        });
     }
 }

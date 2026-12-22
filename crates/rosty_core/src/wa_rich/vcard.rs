@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::{self, Lang};
+
 /// Largest vCard text read or sent (the gateway's limit per card).
 pub const MAX_VCARD_BYTES: usize = 64 * 1024;
 
@@ -114,6 +116,21 @@ pub fn wa_number(text: &str) -> Option<String> {
     (6..=15).contains(&digits.len()).then_some(digits)
 }
 
+/// The card's own word for a number as a person reads it: the usual kinds in Turkish, anything else (and English) as
+/// written. Parsed cards are only shown; a card is stored and forwarded as its vCard text.
+fn shown_label(label: String) -> String {
+    if lang::current() == Lang::En {
+        return label;
+    }
+    match label.to_ascii_uppercase().as_str() {
+        "CELL" | "MOBILE" => "Cep".to_owned(),
+        "HOME" => "Ev".to_owned(),
+        "WORK" => "İş".to_owned(),
+        "OTHER" => "Diğer".to_owned(),
+        _ => label,
+    }
+}
+
 fn label_of(
     params: &[(String, String)],
     group_labels: &[(String, String)],
@@ -213,7 +230,7 @@ fn card_of(lines: &[&String]) -> Card {
                     .find(|(k, _)| k == "WAID")
                     .and_then(|(_, v)| wa_number(v));
                 card.numbers.push(CardNumber {
-                    label: label_of(&params, &group_labels, &group),
+                    label: label_of(&params, &group_labels, &group).map(shown_label),
                     wa_jid: waid.map(|d| format!("{d}@s.whatsapp.net")),
                     number,
                 });
@@ -403,5 +420,26 @@ mod tests {
         // No numbers at all is still a card.
         let bare = build_vcard("Ben", &[]);
         assert_eq!(parse_vcards(&bare)[0].name.as_deref(), Some("Ben"));
+    }
+
+    #[test]
+    fn labels_read_in_turkish_and_the_sent_card_does_not_change() {
+        lang::with(Lang::Tr, || {
+            let labels = |vcard: &str| -> Vec<_> {
+                let cards = parse_vcards(vcard);
+                cards[0].numbers.iter().map(|n| n.label.clone()).collect()
+            };
+            let some = |l: &str| Some(l.to_owned());
+            assert_eq!(labels(WHATSAPP), [some("Cep"), some("İş")]);
+            let types =
+                "BEGIN:VCARD\nTEL;TYPE=CELL:1\nTEL;HOME:2\nTEL;TYPE=FAX:3\nTEL:4\nEND:VCARD";
+            assert_eq!(labels(types), [some("Cep"), some("Ev"), some("FAX"), None]);
+            let number = CardNumber {
+                number: "+905321112233".into(),
+                ..CardNumber::default()
+            };
+            let sent = build_vcard("Ada", &[number]);
+            assert!(sent.contains("item1.X-ABLabel:Mobile\n"), "{sent}");
+        });
     }
 }

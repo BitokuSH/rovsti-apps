@@ -1,6 +1,8 @@
 //! A contact card received in a message (vCard): what the "View contact" sheet
 //! shows, and the exports (save .vcf, share text, insert into the system book).
 
+use crate::say;
+
 use serde_json::json;
 
 use crate::contact_edit::{ContactDraft, DraftField, FieldKind};
@@ -69,13 +71,23 @@ pub fn from_vcard(display_name: &str, vcard: &str) -> CardView {
     view
 }
 
+/// The kind whose title (in the current language, as [`fields`] wrote it) is `label`.
+fn titled_kind(label: &str) -> Option<FieldKind> {
+    [
+        FieldKind::Mobile,
+        FieldKind::Home,
+        FieldKind::Work,
+        FieldKind::Other,
+    ]
+    .into_iter()
+    .find(|kind| kind.title() == label)
+}
+
 fn kind_of(label: &str) -> (FieldKind, Option<String>) {
-    match label {
-        "Mobile" => (FieldKind::Mobile, None),
-        "Home" => (FieldKind::Home, None),
-        "Work" => (FieldKind::Work, None),
-        "Other" | "" => (FieldKind::Other, None),
-        custom => (FieldKind::Custom, Some(custom.to_owned())),
+    match titled_kind(label) {
+        Some(kind) => (kind, None),
+        None if label.is_empty() => (FieldKind::Other, None),
+        None => (FieldKind::Custom, Some(label.to_owned())),
     }
 }
 
@@ -133,7 +145,11 @@ pub fn share_text(card: &CardView) -> String {
 pub fn insert_json(card: &CardView) -> String {
     let list = |src: &[CardField]| {
         src.iter()
-            .map(|f| json!({"value": f.value, "label": f.label}))
+            .map(|f| {
+                // Data for another program: the kinds keep their English names.
+                let label = titled_kind(&f.label).map_or(f.label.as_str(), |kind| kind.token());
+                json!({"value": f.value, "label": label})
+            })
             .collect::<Vec<_>>()
     };
     json!({
@@ -170,7 +186,7 @@ pub fn number_lines(card: &CardView, max: usize) -> Vec<String> {
         .map(|n| n.value.clone())
         .collect();
     if card.numbers.len() > max {
-        lines.push(format!("+{} more", card.numbers.len() - max));
+        lines.push(say!("+{} more", "+{} tane daha", card.numbers.len() - max));
     }
     lines
 }
@@ -331,5 +347,20 @@ END:VCARD\r\n";
     fn cache_names() {
         assert_eq!(cache_file_name("Ada Lovelace"), "card-Ada-Lovelace.vcf");
         assert_eq!(cache_file_name("  "), "card-contact.vcf");
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let view = from_vcard("", FULL);
+            assert!(view.numbers.iter().any(|n| n.label == "Cep"));
+            assert!(share_text(&view).contains("Cep: "));
+            assert!(number_lines(&view, 0)[0].ends_with(" tane daha"));
+            // What leaves the app is the same card as in English.
+            let english = with(Lang::En, || from_vcard("", FULL));
+            assert_eq!(to_vcard(&view), with(Lang::En, || to_vcard(&english)));
+            assert_eq!(insert_json(&view), with(Lang::En, || insert_json(&english)));
+        });
     }
 }

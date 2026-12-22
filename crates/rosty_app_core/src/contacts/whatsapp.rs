@@ -7,6 +7,8 @@
 //! [`MAX_NUMBERS`]) looked up, and presence is subscribed for the WhatsApp
 //! number. The `impl ContactsApp` half stays in `apps/contacts`.
 
+use rosty_core::lang::pick;
+
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -311,14 +313,15 @@ pub fn profile_lines(profile: &WaProfile, contact_name: &str) -> Vec<(&'static s
     if let Some(push) = text(&profile.push_name)
         && fold(&push) != fold(contact_name.trim())
     {
-        lines.push(("WhatsApp name", push));
+        lines.push((pick("WhatsApp name", "WhatsApp adı"), push));
     }
     if profile.business {
-        let name = text(&profile.verified_name).unwrap_or_else(|| "Business account".to_owned());
-        lines.push(("Business", name));
+        let name = text(&profile.verified_name)
+            .unwrap_or_else(|| pick("Business account", "İşletme hesabı").to_owned());
+        lines.push((pick("Business", "İşletme"), name));
     }
     if let Some(about) = text(&profile.about) {
-        lines.push(("About", about));
+        lines.push((pick("About", "Hakkında"), about));
     }
     lines
 }
@@ -334,21 +337,37 @@ pub fn fetch_wa_photo(gateway: &Gateway, jid: &str, dir: &Path, id: i64) -> Resu
     let bytes = match gateway.picture(jid, true, None) {
         Ok(Picture::Image { bytes, .. }) => bytes,
         Ok(Picture::None | Picture::Unchanged) => {
-            return Err("they have no WhatsApp photo you can see".to_owned());
+            return Err(pick(
+                "they have no WhatsApp photo you can see",
+                "görebileceğiniz bir WhatsApp fotoğrafı yok",
+            )
+            .to_owned());
         }
         Err(error) => {
             log::warn!("fetching the WhatsApp photo failed: {error}");
-            return Err("WhatsApp can't be reached right now".to_owned());
+            return Err(pick(
+                "WhatsApp can't be reached right now",
+                "WhatsApp'a şu anda ulaşılamıyor",
+            )
+            .to_owned());
         }
     };
     let path = wa_photo_path(dir, id);
     std::fs::write(&path, &bytes).map_err(|error| {
         log::warn!("writing the WhatsApp photo failed: {:?}", error.kind());
-        "the photo can't be stored on this phone".to_owned()
+        pick(
+            "the photo can't be stored on this phone",
+            "fotoğraf bu telefonda saklanamıyor",
+        )
+        .to_owned()
     })?;
-    path.into_os_string()
-        .into_string()
-        .map_err(|_| "the data folder has an unusual name".to_owned())
+    path.into_os_string().into_string().map_err(|_| {
+        pick(
+            "the data folder has an unusual name",
+            "veri klasörünün adı desteklenmiyor",
+        )
+        .to_owned()
+    })
 }
 
 #[cfg(test)]
@@ -719,5 +738,26 @@ mod tests {
         let dir = Path::new("data");
         assert_ne!(wa_photo_path(dir, 1), wa_photo_path(dir, 2));
         assert!(wa_photo_path(dir, 7).starts_with(dir));
+    }
+
+    #[test]
+    fn turkish_profile_lines() {
+        use rosty_core::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let profile = WaProfile {
+                push_name: Some("Ayşe B.".into()),
+                business: true,
+                about: Some("Merhaba".into()),
+                ..WaProfile::default()
+            };
+            assert_eq!(
+                profile_lines(&profile, "Ayşe"),
+                [
+                    ("WhatsApp adı", "Ayşe B.".to_owned()),
+                    ("İşletme", "İşletme hesabı".to_owned()),
+                    ("Hakkında", "Merhaba".to_owned()),
+                ]
+            );
+        });
     }
 }

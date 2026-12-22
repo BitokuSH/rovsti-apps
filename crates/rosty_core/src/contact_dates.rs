@@ -6,13 +6,15 @@
 //! maths without any time zone library, and builds the texts the UI shows.
 //! Everything is pure.
 
+use crate::{
+    lang::{self, Lang, month_short, pick},
+    say,
+};
+
 use crate::call_log::{civil_from_days, days_from_civil};
 use crate::contact_edit::{ContactDraft, DraftEvent, EVENT_KINDS, EventKind};
 
 const SECS_PER_DAY: i64 = 86_400;
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 /// A month and a day, without a year.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,7 +41,7 @@ impl EventDate {
 
     /// "7 Mar 1990" or "7 Mar".
     pub fn text(self) -> String {
-        let month = MONTHS[(self.md.month as usize).saturating_sub(1).min(11)];
+        let month = month_short(self.md.month);
         match self.year {
             Some(y) => format!("{} {month} {y}", self.md.day),
             None => format!("{} {month}", self.md.day),
@@ -199,9 +201,9 @@ pub fn upcoming_groups(items: &[Upcoming]) -> Vec<(&'static str, &[Upcoming])> {
     let week = items.partition_point(|u| u.in_days < 7);
     let month = items.partition_point(|u| u.in_days <= FAVORITES_DAYS);
     [
-        ("This week", &items[..week]),
-        ("This month", &items[week..month]),
-        ("Later", &items[month..]),
+        (pick("This week", "Bu hafta"), &items[..week]),
+        (pick("This month", "Bu ay"), &items[week..month]),
+        (pick("Later", "Daha sonra"), &items[month..]),
     ]
     .into_iter()
     .filter(|(_, rows)| !rows.is_empty())
@@ -212,18 +214,18 @@ pub fn upcoming_groups(items: &[Upcoming]) -> Vec<(&'static str, &[Upcoming])> {
 pub fn turning_text(u: &Upcoming) -> Option<String> {
     let n = u.turning.filter(|n| *n > 0)?;
     Some(match u.kind {
-        EventKind::Birthday => format!("Turns {n}"),
-        _ if n == 1 => "1 year".to_owned(),
-        _ => format!("{n} years"),
+        EventKind::Birthday => say!("Turns {n}", "{n} yaşına giriyor"),
+        _ if n == 1 => pick("1 year", "1 yıl").to_owned(),
+        _ => say!("{n} years", "{n} yıl"),
     })
 }
 
 /// "Today", "Tomorrow" or "In 5 days".
 pub fn when_text(in_days: i64) -> String {
     match in_days {
-        i64::MIN..=0 => "Today".to_owned(),
-        1 => "Tomorrow".to_owned(),
-        n => format!("In {n} days"),
+        i64::MIN..=0 => pick("Today", "Bugün").to_owned(),
+        1 => pick("Tomorrow", "Yarın").to_owned(),
+        n => say!("In {n} days", "{n} gün sonra"),
     }
 }
 
@@ -258,7 +260,11 @@ pub fn card_line(event: &DraftEvent, today_ms: i64, tz_offset_s: i32) -> Option<
     ))
 }
 
+/// "34th" / "34.".
 fn ordinal(n: i64) -> String {
+    if lang::current() == Lang::Tr {
+        return format!("{n}.");
+    }
     let suffix = match (n % 100, n % 10) {
         (11..=13, _) => "th",
         (_, 1) => "st",
@@ -278,6 +284,15 @@ pub fn wish_text(name: &str, kind: EventKind, turning: Option<i64>) -> String {
         format!(", {first}")
     };
     let n = turning.filter(|n| *n > 0).map(ordinal);
+    if lang::current() == Lang::Tr {
+        return match (kind, n) {
+            (EventKind::Birthday, Some(n)) => format!("{n} yaşın kutlu olsun{to}!"),
+            (EventKind::Birthday, None) => format!("Doğum günün kutlu olsun{to}!"),
+            (EventKind::Anniversary, Some(n)) => format!("{n} yıldönümünüz kutlu olsun{to}!"),
+            (EventKind::Anniversary, None) => format!("Yıldönümünüz kutlu olsun{to}!"),
+            _ => format!("Aklımdasın{to}!"),
+        };
+    }
     match (kind, n) {
         (EventKind::Birthday, Some(n)) => format!("Happy {n} birthday{to}!"),
         (EventKind::Birthday, None) => format!("Happy birthday{to}!"),
@@ -690,5 +705,59 @@ mod tests {
             turning(&DraftEvent::new("junk", EventKind::Birthday), today),
             None
         );
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            assert_eq!(ymd(1990, 9, 21).text(), "21 Eyl 1990");
+            assert_eq!(parse("--12-25").expect("date").text(), "25 Ara");
+            assert_eq!([0, 1, 5].map(when_text), ["Bugün", "Yarın", "5 gün sonra"]);
+            assert_eq!(
+                turning_text(&up(1, 0, EventKind::Birthday, Some(31))).as_deref(),
+                Some("31 yaşına giriyor")
+            );
+            assert_eq!(
+                turning_text(&up(1, 0, EventKind::Anniversary, Some(1))).as_deref(),
+                Some("1 yıl")
+            );
+            assert_eq!(
+                turning_text(&up(1, 0, EventKind::Anniversary, Some(4))).as_deref(),
+                Some("4 yıl")
+            );
+            assert_eq!(
+                upcoming_groups(&[up(1, 0, EventKind::Birthday, None)])[0].0,
+                "Bu hafta"
+            );
+            let event = DraftEvent::new("1990-03-07", EventKind::Birthday);
+            assert_eq!(
+                card_line(&event, ms(2024, 3, 5, 0), 0).as_deref(),
+                Some("Doğum günü · 7 Mar 1990 · 2 gün sonra")
+            );
+            assert_eq!(
+                wish_text("Ayşe Yılmaz", EventKind::Birthday, Some(34)),
+                "34. yaşın kutlu olsun, Ayşe!"
+            );
+            assert_eq!(
+                wish_text("Ayşe", EventKind::Birthday, None),
+                "Doğum günün kutlu olsun, Ayşe!"
+            );
+            assert_eq!(
+                wish_text("", EventKind::Anniversary, Some(5)),
+                "5. yıldönümünüz kutlu olsun!"
+            );
+            assert_eq!(
+                wish_text("Ayşe", EventKind::Anniversary, None),
+                "Yıldönümünüz kutlu olsun, Ayşe!"
+            );
+            assert_eq!(
+                wish_text("Ayşe", EventKind::Custom, None),
+                "Aklımdasın, Ayşe!"
+            );
+            // What the editor's box holds and what is stored are the same in every language.
+            assert_eq!(normalize_input("3/7"), "--03-07");
+            assert_eq!(input_text("1990-03-07"), "1990-03-07");
+        });
     }
 }

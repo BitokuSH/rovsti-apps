@@ -1,5 +1,7 @@
 //! What the chat header offers to copy: name, number or WhatsApp ID.
 
+use crate::lang::pick;
+
 use crate::text_detect::same_number;
 
 /// One entry of the copy menu.
@@ -37,25 +39,25 @@ pub fn header_choices(name: &str, number: Option<&str>, wa_id: Option<&str>) -> 
         && !number.as_deref().is_some_and(|n| same_number(&name, n))
     {
         out.push(CopyChoice {
-            label: "Copy name",
+            label: pick("Copy name", "Adı Kopyala"),
             text: name,
-            notice: "Name copied",
+            notice: pick("Name copied", "Ad kopyalandı"),
         });
     }
     if let Some(number) = number {
         out.push(CopyChoice {
-            label: "Copy number",
+            label: pick("Copy number", "Numarayı Kopyala"),
             text: number,
-            notice: "Number copied",
+            notice: pick("Number copied", "Numara kopyalandı"),
         });
     }
     if let Some(id) = wa_id.and_then(clean)
         && !has_number(&id)
     {
         out.push(CopyChoice {
-            label: "Copy WhatsApp ID",
+            label: pick("Copy WhatsApp ID", "WhatsApp Kimliğini Kopyala"),
             text: id,
-            notice: "ID copied",
+            notice: pick("ID copied", "Kimlik kopyalandı"),
         });
     }
     out
@@ -119,5 +121,22 @@ mod tests {
     fn nothing_to_copy() {
         assert!(header_choices("", None, None).is_empty());
         assert!(header_choices(" ", Some(" "), Some("")).is_empty());
+    }
+
+    #[test]
+    fn turkish_texts() {
+        use crate::lang::{Lang, with};
+        with(Lang::Tr, || {
+            let v = header_choices("Ayşe", Some("+90 532 111 22 33"), Some("1@g.us"));
+            assert_eq!(
+                labels(&v),
+                [
+                    "Adı Kopyala",
+                    "Numarayı Kopyala",
+                    "WhatsApp Kimliğini Kopyala"
+                ]
+            );
+            assert_eq!(v[1].notice, "Numara kopyalandı");
+        });
     }
 }
