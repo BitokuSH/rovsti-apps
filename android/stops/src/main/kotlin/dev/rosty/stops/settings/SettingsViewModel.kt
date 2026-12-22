@@ -325,18 +325,13 @@ class SettingsViewModel(
             File(path).delete()
             when (answer) {
                 is Outcome.Err -> {
-                    val why = answer.error.message.orEmpty()
                     mutable.update {
                         it.copy(
                             transit =
                                 it.transit.copy(
                                     reading = false,
-                                    error =
-                                        if (why.isBlank()) {
-                                            UiText.Res(R.string.settings_transit_unreadable)
-                                        } else {
-                                            UiText.Res(R.string.settings_transit_failed, listOf(why))
-                                        },
+                                    // The core's reason is an English sentence, so it is not shown.
+                                    error = UiText.Res(R.string.settings_transit_unreadable),
                                 ),
                         )
                     }

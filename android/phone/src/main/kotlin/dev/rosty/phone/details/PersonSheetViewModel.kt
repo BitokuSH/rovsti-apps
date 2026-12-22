@@ -38,6 +38,7 @@ import dev.rosty.platform.calllog.CallLogResult
 import dev.rosty.platform.calllog.Restorable
 import dev.rosty.platform.files.ClipboardRepository
 import dev.rosty.platform.identity.CallerIdentity
+import dev.rosty.platform.system.CountryNames
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** One number of the person the sheet is about. */
 @Immutable
@@ -422,7 +424,9 @@ class PersonSheetViewModel(
         val subtitle =
             if (name == null) {
                 target.numbers.firstOrNull()?.let {
-                    (shared.countryLine(CountryLineRequest(it.raw, home)) as? Outcome.Ok)?.value?.line
+                    (shared.countryLine(CountryLineRequest(it.raw, home)) as? Outcome.Ok)?.value?.let { country ->
+                        CountryNames.display(country.iso, Locale.getDefault()) ?: country.line
+                    }
                 }
             } else {
                 target.numbers.singleOrNull()?.label

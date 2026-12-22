@@ -229,7 +229,6 @@
     <string name="settings_transit_footer">Veri yüklüyken duraklar ve hatları haritada ve aramada görünür, her durak A ya da B olabilir.</string>
     <string name="settings_transit_too_large">Bu dosya çok büyük. En çok 64 MiB\'lık veriler çalışır.</string>
     <string name="settings_transit_unreadable">Bu dosya okunamadı. Bir GTFS .zip dosyası seçin.</string>
-    <string name="settings_transit_failed">Bu veri okunamadı: %1$s</string>
     <string name="settings_transit_imported">Toplu taşıma verisi içe aktarıldı</string>
     <string name="settings_transit_removed">Toplu taşıma verisi kaldırıldı</string>
     <string name="settings_transit_remove_title">Toplu taşıma verisi kaldırılsın mı?</string>

@@ -181,13 +181,13 @@ class SettingsViewModelTest {
         assertEquals(2, transitChanges)
     }
 
-    @Test fun aBrokenFeedShowsWhyAndKeepsNothing() {
+    @Test fun aBrokenFeedSaysSoAndKeepsNothing() {
         start()
         val junk = File.createTempFile("junk", ".zip").apply { writeText("not a zip") }
         model.importFeed(junk.absolutePath)
         val transit = settled { it.transit.error != null }.transit
         assertFalse(transit.hasFeed)
-        assertEquals(R.string.settings_transit_failed, (transit.error as UiText.Res).id)
+        assertEquals(R.string.settings_transit_unreadable, (transit.error as UiText.Res).id)
         model.importFailed(tooLarge = true)
         assertEquals(
             UiText.Res(R.string.settings_transit_too_large),

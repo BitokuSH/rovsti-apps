@@ -77,9 +77,8 @@ object ConventionRules {
                 if (LiteralText.containsMatchIn(line)) hit("literal-text", i)
                 if (TitleConstant.containsMatchIn(line)) hit("english-words", i)
             }
-            if (module != "catalog" && !LiteralText.containsMatchIn(line) &&
-                EnglishWords.any { it.containsMatchIn(line) }
-            ) {
+            val counted = module in appModules && LiteralText.containsMatchIn(line)
+            if (module != "catalog" && !counted && EnglishWords.any { it.containsMatchIn(line) }) {
                 hit("english-words", i)
             }
         }

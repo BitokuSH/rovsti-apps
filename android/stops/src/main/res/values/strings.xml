@@ -235,7 +235,6 @@
     <string name="settings_transit_footer">With a feed, stops and their lines show on the map and in search, and any stop can be A or B.</string>
     <string name="settings_transit_too_large">That file is too large. Feeds up to 64 MiB work.</string>
     <string name="settings_transit_unreadable">That file could not be read. Choose a GTFS .zip file.</string>
-    <string name="settings_transit_failed">This feed could not be read: %1$s</string>
     <string name="settings_transit_imported">Transit data imported</string>
     <string name="settings_transit_removed">Transit data removed</string>
     <string name="settings_transit_remove_title">Remove transit data?</string>

@@ -159,7 +159,8 @@ fun offlineText(
         }
 
         is OfflineState.Failed -> {
-            state.message.ifBlank { context.getString(R.string.offline_could_not_start) }
+            // [OfflineState.Failed.message] is the core's English sentence, for logs.
+            context.getString(R.string.offline_could_not_start)
         }
     }
 }

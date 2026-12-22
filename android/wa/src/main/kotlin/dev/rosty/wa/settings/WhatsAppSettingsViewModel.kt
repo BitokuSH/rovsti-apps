@@ -81,6 +81,8 @@ class WhatsAppSettingsViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** The link hand-over between Rosty apps; null for a host that does not take part (the catalog, tests). */
     private val handover: WaLinkHandover? = null,
+    /** What the page says about a failure, in the phone's language; the error's own sentence is English, for logs. */
+    private val explain: (RustError) -> String = { it.message.orEmpty() },
 ) : ViewModel() {
     constructor(
         app: AppId,
@@ -95,6 +97,7 @@ class WhatsAppSettingsViewModel(
         clock: () -> Long,
         saved: SavedStateHandle,
         handover: WaLinkHandover? = null,
+        explain: (RustError) -> String = { it.message.orEmpty() },
     ) : this(
         app = app,
         machine = machine,
@@ -109,6 +112,7 @@ class WhatsAppSettingsViewModel(
         clock = clock,
         saved = saved,
         handover = handover,
+        explain = explain,
     )
 
     private sealed interface Work {
@@ -360,7 +364,7 @@ class WhatsAppSettingsViewModel(
                 val failed = repo.relinkTo(link) as? Outcome.Err
                 if (failed == null) linkedModel = true
                 refreshShare()
-                failed?.let { SettingsInput.error(it.error.message.orEmpty()) }
+                failed?.let { SettingsInput.error(explain(it.error)) }
             }
 
             "forget" -> {
@@ -469,9 +473,7 @@ class WhatsAppSettingsViewModel(
                 if (error is RustError.Auth) {
                     SettingsInput.unauthorized()
                 } else {
-                    SettingsInput.error(
-                        error.message.orEmpty(),
-                    )
+                    SettingsInput.error(explain(error))
                 }
             }
         }

@@ -18,6 +18,7 @@ import dev.rosty.core.model.wa.AppId
 import dev.rosty.core.ops.NativeQrOps
 import dev.rosty.core.ops.NativeWaSettingsOps
 import dev.rosty.shell.ShellContainer
+import dev.rosty.wa.WaLinkError
 import dev.rosty.wa.WaRepository
 import dev.rosty.wa.settings.WhatsAppSettingsRoute
 import dev.rosty.wa.settings.WhatsAppSettingsViewModel
@@ -99,6 +100,7 @@ private fun WhatsAppSettingsBody(
                             saved = SavedStateHandle(),
                             // "Use the link of ...": a sibling whose vault is unlocked hands its link over (13.3).
                             handover = container.waLinkHandover,
+                            explain = { container.context.getString(WaLinkError.of(it).text) },
                         )
                     }
                 }

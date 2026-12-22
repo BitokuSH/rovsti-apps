@@ -41,6 +41,7 @@ import dev.rosty.platform.calllog.Restorable
 import dev.rosty.platform.files.ClipboardRepository
 import dev.rosty.platform.notify.ReminderItem
 import dev.rosty.platform.notify.RemindersRepository
+import dev.rosty.platform.system.CountryNames
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** The SIM a row was made on, as the small chip beside its time (only with two or more SIMs). */
 @Immutable
@@ -579,7 +581,10 @@ class RecentsViewModel(
                         synchronized(countries) { countries[row.numberRaw] }
                     } else {
                         val line =
-                            (shared.countryLine(CountryLineRequest(row.numberRaw, home)) as? Outcome.Ok)?.value?.line
+                            (shared.countryLine(CountryLineRequest(row.numberRaw, home)) as? Outcome.Ok)?.value?.let {
+                                // The core names countries in English only; the phone knows them in its language.
+                                CountryNames.display(it.iso, Locale.getDefault()) ?: it.line
+                            }
                         synchronized(countries) { countries[row.numberRaw] = line }
                         line
                     }
