@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Launcher glyph: a ringing handset with sound-wave arcs. Image-model concept traced to paths with VTracer (not
-     hand drawn), inside the 66 dp safe zone of the 108 dp adaptive icon. Glass variant: the fill fades from 97% white at the top to 25% at the bottom, and a 1.1 dp rim catches light at the top (100%) and fades to 45% at the bottom.
-     ic_launcher_monochrome is the opaque copy for themed icons. -->
+     hand drawn), inside the 66 dp safe zone of the 108 dp adaptive icon. Glass variant: the fill fades from 90% white
+     at the top to 25% at the bottom, and a 0.5 dp rim in a pale tint of the app colour catches a little light at the
+     top and is gone three quarters down (after an image-model edit). ic_launcher_monochrome is the opaque copy for
+     themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -16,7 +18,7 @@
         <path
             android:fillType="evenOdd"
             android:pathData="M756,342c1.1,.4,2.2,.9,3.3,1.3c25.6,10.4,50.2,25.9,70.4,44.6c2,1.8,4,3.6,6.1,5.3c9.9,8.9,19,18.3,27.2,28.8c1,1.2,2,2.5,3,3.8c8.3,10.5,15.4,21.5,22,33.2c.9,1.5,1.7,3,2.6,4.6C904,488.1,924,528.4,917.3,557c-3.4,10.3-8.9,16.7-18.3,22c-11.7,3.9-19.7,3.5-31-1c-8.6-5.2-13.7-11.9-16.7-21.4c-.3-.9-.3-.9-1.3-5.6c-5.9-25.5-16.4-49.4-31-71c-.7-1-1.3-1.9-2-2.9c-13.6-19.5-30.5-36.6-50-50.1c-1.3-.9-2.6-1.8-4-2.8c-28.4-19.2-60.9-29.6-94.8-33.7c-10.7-1.4-18.8-5.2-26.2-13.5c-5.7-9-6.8-17.5-6-28c2.8-9.3,6.8-15.8,14.9-21.4c29.7-15.2,76.4,3.1,105.1,14.4Z"
-            android:strokeWidth="13.34"
+            android:strokeWidth="6.00"
             android:strokeLineJoin="round">
             <aapt:attr name="android:fillColor">
                 <gradient
@@ -25,7 +27,7 @@
                     android:startY="266.6"
                     android:endX="0"
                     android:endY="1018.4"
-                    android:startColor="#F7FFFFFF"
+                    android:startColor="#E6FFFFFF"
                     android:endColor="#40FFFFFF" />
             </aapt:attr>
             <aapt:attr name="android:strokeColor">
@@ -34,15 +36,17 @@
                     android:startX="0"
                     android:startY="266.6"
                     android:endX="0"
-                    android:endY="1018.4"
-                    android:startColor="#FFFFFFFF"
-                    android:endColor="#73FFFFFF" />
+                    android:endY="1018.4">
+                    <item android:offset="0" android:color="#C0EFFFF2" />
+                    <item android:offset="0.35" android:color="#59EFFFF2" />
+                    <item android:offset="0.75" android:color="#00EFFFF2" />
+                </gradient>
             </aapt:attr>
         </path>
         <path
             android:fillType="evenOdd"
             android:pathData="M708,460c1.3,.6,2.6,1.2,3.9,1.9c40,19.3,68.4,52.9,84.1,94.1c1.6,5,2.9,9.9,4,15c.2,.8,.2,.8,1.3,4.8c2.1,11.9,.2,20.9-6.5,31c-6.3,7-13,11.5-22.4,12.6c-12.5,.4-21.3-2.7-30.5-11.2c-4.6-6.7-6.8-13.5-8.6-21.3C728.6,568.7,718,553.2,705,540c-.8-.8-1.6-1.6-2.4-2.4c-18.7-18-42.1-24.1-67.2-26.6c-9.9-1.8-17.6-6.2-23.6-14.4c-5.3-8.7-5.6-16.5-4.8-26.6c3-10.1,7.4-16.8,16.6-21.9c23.9-12.3,61.9,.3,84.4,11.9Z"
-            android:strokeWidth="13.34"
+            android:strokeWidth="6.00"
             android:strokeLineJoin="round">
             <aapt:attr name="android:fillColor">
                 <gradient
@@ -51,7 +55,7 @@
                     android:startY="266.6"
                     android:endX="0"
                     android:endY="1018.4"
-                    android:startColor="#F7FFFFFF"
+                    android:startColor="#E6FFFFFF"
                     android:endColor="#40FFFFFF" />
             </aapt:attr>
             <aapt:attr name="android:strokeColor">
@@ -60,15 +64,17 @@
                     android:startX="0"
                     android:startY="266.6"
                     android:endX="0"
-                    android:endY="1018.4"
-                    android:startColor="#FFFFFFFF"
-                    android:endColor="#73FFFFFF" />
+                    android:endY="1018.4">
+                    <item android:offset="0" android:color="#C0EFFFF2" />
+                    <item android:offset="0.35" android:color="#59EFFFF2" />
+                    <item android:offset="0.75" android:color="#00EFFFF2" />
+                </gradient>
             </aapt:attr>
         </path>
         <path
             android:fillType="evenOdd"
             android:pathData="M472.3,497.2c14.9,15.4,24.5,34.7,33.7,53.8c.8,1.5,1.5,3,2.3,4.6c11.2,23,20,48,11.7,73.4c-8.8,20.8-24.5,29.3-44.2,38c-9.6,4.2-18.4,8.3-24.8,17c-2.5,7.5-1.2,13.4,2.1,20.4C468,732.2,490.5,757.5,516,776c1.2,.9,2.4,1.8,3.7,2.7c42.7,30.5,94.9,43.5,147,35.3c45.7-8.9,45.7-8.9,60.5-23.1c3.7-6,4-11.2,4.2-18.2c1.6-35.3,22.4-68.1,46.7-92.8c18.8-13.8,39.1-15.6,61.6-12.4C924.8,681,924.8,681,947,710c12,18.2,15.6,37.2,12.3,58.7c-.9,3.8-2,7.5-3.3,11.3c-.4,1.1-.7,2.2-1.1,3.3C945.7,809,930.1,831.8,912,852c-.8,.9-1.6,1.8-2.4,2.8c-7.4,8.3-15.1,16-23.6,23.2c-.8,.7-1.6,1.4-2.5,2.2c-68.3,58.2-157.9,87.5-247.3,81.3C574.6,956.3,514.1,934.8,463,900c-.7-.5-.7-.5-4.1-2.7c-27.4-18.5-53.6-41-74.9-66.3c-.4-.5-.4-.5-2.4-2.7C331.3,769.7,277.2,679.2,281,599c2.3-29.9,15.7-53.3,38-73c40.2-30.6,106.7-63.3,153.3-28.8Z"
-            android:strokeWidth="13.34"
+            android:strokeWidth="6.00"
             android:strokeLineJoin="round">
             <aapt:attr name="android:fillColor">
                 <gradient
@@ -77,7 +83,7 @@
                     android:startY="266.6"
                     android:endX="0"
                     android:endY="1018.4"
-                    android:startColor="#F7FFFFFF"
+                    android:startColor="#E6FFFFFF"
                     android:endColor="#40FFFFFF" />
             </aapt:attr>
             <aapt:attr name="android:strokeColor">
@@ -86,9 +92,11 @@
                     android:startX="0"
                     android:startY="266.6"
                     android:endX="0"
-                    android:endY="1018.4"
-                    android:startColor="#FFFFFFFF"
-                    android:endColor="#73FFFFFF" />
+                    android:endY="1018.4">
+                    <item android:offset="0" android:color="#C0EFFFF2" />
+                    <item android:offset="0.35" android:color="#59EFFFF2" />
+                    <item android:offset="0.75" android:color="#00EFFFF2" />
+                </gradient>
             </aapt:attr>
         </path>
     </group>
