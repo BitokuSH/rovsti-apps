@@ -107,6 +107,14 @@ sealed interface PhoneRoute {
 
     @Serializable
     data object Notes : PhoneRoute
+
+    /** Call Recording: the switch and its choices. */
+    @Serializable
+    data object CallRecording : PhoneRoute
+
+    /** The recorded calls, pushed from [CallRecording]. */
+    @Serializable
+    data object Recordings : PhoneRoute
 }
 
 internal val FavoritesTab = Tab("favorites")
@@ -170,6 +178,8 @@ fun chromeFor(route: PhoneRoute): ChromeSpec =
         PhoneRoute.Data -> ChromeSpec(TabBarMode.Visible, largeTitle = "Call history")
         PhoneRoute.Backup -> ChromeSpec(TabBarMode.Visible, largeTitle = "Backup and restore")
         PhoneRoute.Notes -> ChromeSpec(TabBarMode.Visible, largeTitle = "Notes")
+        PhoneRoute.CallRecording -> ChromeSpec(TabBarMode.Visible, largeTitle = "Call Recording")
+        PhoneRoute.Recordings -> ChromeSpec(TabBarMode.Visible, largeTitle = "Recordings")
     }
 
 /** [chromeFor] while Recents is in select mode: the tab bar folds beside the select toolbar (tab roots only). */

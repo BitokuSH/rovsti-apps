@@ -143,6 +143,7 @@ class DetailsStrings(
                 CallDetailsNotice.ReminderFailed -> R.string.details_reminder_failed
                 CallDetailsNotice.NoteFailed -> R.string.details_note_failed
                 CallDetailsNotice.UndoFailed -> R.string.details_notice_undo_failed
+                CallDetailsNotice.PlayFailed -> R.string.rec_say_play_failed
             },
         )
 

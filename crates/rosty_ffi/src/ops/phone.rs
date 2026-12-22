@@ -1,4 +1,4 @@
-//! `recents.*`, `call_log.*`, `call_notes.*`, `call_stats.*`, `speed_dial.*`, `blocklist.*`, `dial.*`, `sim.*`,
+//! `recents.*`, `call_log.*`, `call_notes.*`, `call_recording.*`, `call_stats.*`, `speed_dial.*`, `blocklist.*`, `dial.*`, `sim.*`,
 //! `setup.*`, `audio.*`, `scene.*` and `phone.*`: the Phone app's domain logic.
 //!
 //! Every op is stateless except the `phone.wa_tracker_*` family (a handle over the WhatsApp call tracker): the
@@ -11,6 +11,7 @@ mod calls;
 mod dial;
 mod log;
 mod people;
+mod recording;
 mod store;
 mod wa_screen;
 
@@ -26,6 +27,7 @@ pub(super) const TABLES: &[&[OpSpec]] = &[
     store::OPS,
     wa_screen::OPS,
     backup::OPS,
+    recording::OPS,
 ];
 
 /// "now" of every fixture: 2026-09-21T17:33:20Z.

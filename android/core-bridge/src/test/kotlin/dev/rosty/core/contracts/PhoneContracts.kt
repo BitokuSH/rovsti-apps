@@ -98,6 +98,12 @@ import dev.rosty.core.model.phone.PrefsLoadAnswer
 import dev.rosty.core.model.phone.PrefsSaveRequest
 import dev.rosty.core.model.phone.PrunePlanAnswer
 import dev.rosty.core.model.phone.PrunePlanRequest
+import dev.rosty.core.model.phone.RecordingNameAnswer
+import dev.rosty.core.model.phone.RecordingNameRequest
+import dev.rosty.core.model.phone.RecordingPlanAnswer
+import dev.rosty.core.model.phone.RecordingPlanRequest
+import dev.rosty.core.model.phone.RecordingsForCallsAnswer
+import dev.rosty.core.model.phone.RecordingsForCallsRequest
 import dev.rosty.core.model.phone.RedialAnswer
 import dev.rosty.core.model.phone.RedialRequest
 import dev.rosty.core.model.phone.RefreshDelta
@@ -172,6 +178,9 @@ object PhoneContracts : ContractModels {
             op<NotesForCallsRequest, NotesForCallsAnswer>("call_notes.for_calls")
             op<CallDetailsRequest, CallDetailsAnswer>("call_notes.details", ok = listOf("bare"))
             op<NotesExportRequest, NotesExportAnswer>("call_notes.export")
+            op<RecordingNameRequest, RecordingNameAnswer>("call_recording.name", ok = listOf("taken"))
+            op<RecordingPlanRequest, RecordingPlanAnswer>("call_recording.plan", ok = listOf("limits"))
+            op<RecordingsForCallsRequest, RecordingsForCallsAnswer>("call_recording.for_calls")
             op<OverviewRequest, OverviewAnswer>("call_stats.overview", ok = listOf("week"))
             op<PersonStatsRequest, PersonStatsAnswer>("call_stats.person")
             op<BucketRequest, BucketAnswer>("call_stats.bucket")

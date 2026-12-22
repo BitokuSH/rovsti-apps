@@ -103,6 +103,9 @@ interface DetailsHost {
 
     fun share(text: String)
 
+    /** Opens the share sheet for the recorded call [name] (the user's own act: nothing else copies a recording). */
+    fun shareRecording(name: String) {}
+
     /** Opens the "Save as" picker for [csv] under [fileName]; the host writes it and says so. */
     fun saveCsv(
         fileName: String,

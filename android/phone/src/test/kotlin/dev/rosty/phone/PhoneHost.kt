@@ -252,6 +252,8 @@ internal fun HostedPhone(
         entry<PhoneRoute.SimChoices> { extra() }
         entry<PhoneRoute.Data> { extra() }
         entry<PhoneRoute.Backup> { extra() }
+        entry<PhoneRoute.CallRecording> { extra() }
+        entry<PhoneRoute.Recordings> { extra() }
         entry<PhoneRoute.Diagnostics> {
             DiagnosticsScreen(PhoneSample.diagnostics(), onCopyAll = {
                 harness.opened +=

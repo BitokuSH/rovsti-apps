@@ -71,4 +71,7 @@
     <string name="phone_type_work_pager">İş çağrı cihazı</string>
     <string name="phone_type_assistant">Asistan</string>
     <string name="phone_type_mms">MMS</string>
+    <!-- Call recording (CallRecordingService): silent, names nobody. -->
+    <string name="rec_notif_title">Arama kaydediliyor</string>
+    <string name="rec_notif_text">Ses bu telefonda kalır</string>
 </resources>

@@ -750,6 +750,13 @@ Phone backup: `phone.backup_export` / `phone.backup_import` (pure; Kotlin reads 
 | `rosty_core::call_notes::SetOutcome` | phone | phone | op | call_notes.set, call_notes.remove, call_notes.restore, call_notes.rows, call_notes.for_calls |
 | `rosty_core::call_notes::details` | phone | phone | op | call_notes.details |
 | `rosty_core::call_notes::notes_csv_file_name` | phone | phone | op | call_notes.export |
+| `rosty_core::call_recording::CallSpan` | phone | phone | op | call_recording.for_calls |
+| `rosty_core::call_recording::Limits` | phone | phone | op | call_recording.plan |
+| `rosty_core::call_recording::Plan` | phone | phone | op | call_recording.plan |
+| `rosty_core::call_recording::Recording` | phone | phone | op | call_recording.plan, call_recording.for_calls |
+| `rosty_core::call_recording::file_name` | phone | phone | op | call_recording.name |
+| `rosty_core::call_recording::for_calls` | phone | phone | op | call_recording.for_calls |
+| `rosty_core::call_recording::plan` | phone | phone | op | call_recording.plan |
 | `rosty_core::call_stats::DayBar` | phone | phone | op | call_stats.overview, call_stats.person, call_stats.bucket |
 | `rosty_core::call_stats::Range` | phone | phone | op | call_stats.overview, call_stats.person, call_stats.bucket |
 | `rosty_core::call_stats::StatCall` | phone | phone | op | call_stats.overview, call_stats.person, call_stats.bucket |

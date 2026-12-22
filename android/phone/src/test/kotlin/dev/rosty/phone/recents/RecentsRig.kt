@@ -90,6 +90,10 @@ internal class RecentsRig(
             ids = ids,
         ).also { it.start() }
 
+    /** Which calls were recorded, by number; a change of [recordingsChanged] makes the model ask again. */
+    @Volatile var recordedNumbers: Set<String> = emptySet()
+    val recordingsChanged = MutableStateFlow(0)
+
     fun model(): RecentsViewModel =
         RecentsViewModel(
             recents = repo,
@@ -111,6 +115,8 @@ internal class RecentsRig(
             forgetWhatsApp = { whatsAppForgotten += it },
             whatsAppAvailable = whatsAppAvailable,
             messageWhatsApp = { number, name -> whatsAppMessaged += number to name },
+            recordingsChanged = recordingsChanged,
+            recorded = { calls -> calls.map { it.number in recordedNumbers } },
         )
 
     suspend fun ready() {

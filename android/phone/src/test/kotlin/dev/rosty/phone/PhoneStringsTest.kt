@@ -56,8 +56,8 @@ class PhoneStringsTest {
     @Test fun turkishIsTranslatedNotCopied() {
         val en = strings("values")
         val tr = strings("values-tr")
-        // Words that are the same in both languages by nature (brand names, symbols, shared loanwords).
-        val same = setOf("WhatsApp", "vCard", "%1\$s, %2\$s", "Note ✓", "Not ✓", "+E.164")
+        // Words that are the same in both languages by nature (brand names, symbols, units, shared loanwords).
+        val same = setOf("WhatsApp", "vCard", "%1\$s, %2\$s", "Note ✓", "Not ✓", "+E.164", "500 MB", "1 GB", "5 GB")
         val copied =
             en
                 .filter { (name, text) ->

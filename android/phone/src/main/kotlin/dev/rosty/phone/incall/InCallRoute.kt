@@ -1,5 +1,6 @@
 package dev.rosty.phone.incall
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +50,8 @@ import dev.rosty.phone.call.OnAuraSecondary
 import dev.rosty.phone.incoming.AuraMode
 import dev.rosty.phone.incoming.CallPhotos
 import dev.rosty.phone.incoming.rememberCallPhoto
+import dev.rosty.platform.recording.CallRecorder
+import kotlinx.coroutines.flow.flowOf
 
 /** The In-Call page over its model: the sheets it opens come from [sheets], the timer ticks from the model's clock. */
 @Composable
@@ -58,8 +62,13 @@ fun InCallScreen(
     modifier: Modifier = Modifier,
     aura: AuraMode = AuraMode(),
     photos: CallPhotos = CallPhotos.None,
+    recorder: CallRecorder? = null,
+    onRecord: (Int) -> Unit = {},
 ) {
     val ui by model.state.collectAsState()
+    val callId = ui.call?.callId
+    val record by remember(recorder, callId) { recorder?.buttonFor(callId) ?: flowOf(null) }.collectAsState(null)
+    val recordTimer = rememberRecordTimer(record, SystemClock::elapsedRealtime)
     val photo = rememberCallPhoto(photos, ui.call?.contactId, ui.call?.photoJid, ui.call?.number)
     val strings = InCallStrings.current()
     val timer = rememberCallTimer(ui.call, model::now, model::elapsed)
@@ -85,6 +94,9 @@ fun InCallScreen(
         aura = aura,
         photo = photo,
         onEndMenu = sheets::endMenu,
+        record = record,
+        recordTimer = recordTimer,
+        onRecord = onRecord,
     )
 }
 

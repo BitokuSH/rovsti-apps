@@ -7,7 +7,7 @@ import java.io.File
 
 /** E3.1 AC5 (ARCH 7.1): the SharedPreferences names are the ones the GPUI apps wrote; renaming one loses user data. */
 class PrefsNamesTest {
-    @Test fun allHoldsTheNineNames() {
+    @Test fun allHoldsTheTenNames() {
         assertEquals(
             setOf(
                 "rosty_bridge",
@@ -19,6 +19,7 @@ class PrefsNamesTest {
                 "rosty_phone_settings",
                 "rosty_trip",
                 "rosty_missed_calls",
+                "rosty_call_recording",
             ),
             PlatformPrefs.ALL,
         )
@@ -43,7 +44,7 @@ class PrefsNamesTest {
     }
 
     @Test fun constantsAreUniqueAndPrefixed() {
-        assertEquals(9, PlatformPrefs.ALL.size)
+        assertEquals(10, PlatformPrefs.ALL.size)
         assertTrue(PlatformPrefs.ALL.all { it.startsWith("rosty_") })
     }
 
@@ -58,5 +59,6 @@ class PrefsNamesTest {
             "PHONE_SETTINGS",
             "TRIP",
             "MISSED_CALLS",
+            "CALL_RECORDING",
         )
 }

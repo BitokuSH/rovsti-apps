@@ -17,6 +17,9 @@ object PlatformPrefs {
     /** New in E5.12: the unseen missed calls the digest notification lists. */
     const val MISSED_CALLS = "rosty_missed_calls"
 
+    /** Call recording: the switch, the accepted notice, auto-record and the limits. */
+    const val CALL_RECORDING = "rosty_call_recording"
+
     val ALL: Set<String> =
         setOf(
             BRIDGE,
@@ -28,5 +31,6 @@ object PlatformPrefs {
             PHONE_SETTINGS,
             TRIP,
             MISSED_CALLS,
+            CALL_RECORDING,
         )
 }

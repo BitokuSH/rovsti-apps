@@ -10,6 +10,7 @@ import dev.rosty.core.model.chat.ReminderSlotOption
 import dev.rosty.core.model.chat.ReminderSlotsRequest
 import dev.rosty.core.model.phone.BlockRefusal
 import dev.rosty.core.model.phone.CallLogQueryRequest
+import dev.rosty.core.model.phone.CallSpan
 import dev.rosty.core.model.phone.Direction
 import dev.rosty.core.model.phone.EntryRef
 import dev.rosty.core.model.phone.NumberKind
@@ -50,11 +51,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -97,6 +100,8 @@ data class RecentsRowUi(
     val deletable: Boolean,
     /** An unnamed emergency number: the line under it says "Emergency" (X.4.3a). */
     val emergency: Boolean = false,
+    /** A call of this row was recorded. */
+    val recorded: Boolean = false,
 )
 
 /** An item of the list: a day header or a row. */
@@ -425,6 +430,10 @@ class RecentsViewModel(
     private val messageWhatsApp: (number: String, name: String?) -> Unit = { _, _ -> },
     /** Rosty Messages is installed to take the chat: the menu shows its WhatsApp message item. */
     val whatsAppMessageAvailable: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Changes whenever a recording comes or goes; [recorded] then answers anew. */
+    private val recordingsChanged: Flow<Any?> = flowOf(null),
+    /** Which of these calls were recorded. */
+    private val recorded: suspend (List<CallSpan>) -> List<Boolean> = { calls -> calls.map { false } },
 ) : ViewModel() {
     private val filter = MutableStateFlow(RecentsFilter.All)
     private val query = MutableStateFlow("")
@@ -449,7 +458,8 @@ class RecentsViewModel(
     private val built: StateFlow<RecentsUi> =
         combine(recents.model, filter, query, store.notes, sims) { model, f, q, notes, s ->
             Inputs(model, f, q, notes, s)
-        }.mapLatest { build(it) }
+        }.combine(recordingsChanged) { inputs, _ -> inputs }
+            .mapLatest { build(it) }
             .flowOn(compute)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), RecentsUi())
 
@@ -516,6 +526,7 @@ class RecentsViewModel(
         val labels = sections?.labels.orEmpty()
         val home = homeCc()
         val chips = input.sims.chips.associateBy { it.key }
+        val recordedRows = recordedRows(rows)
         val items = ArrayList<RecentsItem>(visible.size + starts.size)
         val index = HashMap<String, Pair<RecentsRow, RecentsRowUi>>()
         val keys = ArrayList<String>(visible.size)
@@ -527,7 +538,7 @@ class RecentsViewModel(
             }
             val row = rows.getOrNull(i) ?: continue
             val view = model.views.getOrNull(i) ?: continue
-            val ui = rowUi(row, view, input.sims.visible, chips, home)
+            val ui = rowUi(row, view, input.sims.visible, chips, home).copy(recorded = i in recordedRows)
             items += RecentsItem.Row(ui)
             index[ui.key] = row to ui
             keys += ui.key
@@ -544,6 +555,13 @@ class RecentsViewModel(
             emptyText = if (keys.isEmpty()) answer?.emptyText.orEmpty() else null,
             dualSim = input.sims.visible,
         )
+    }
+
+    /** The places of the rows with a recorded call. WhatsApp calls are never recorded. */
+    private suspend fun recordedRows(rows: List<RecentsRow>): Set<Int> {
+        val cellular = rows.indices.filter { !rows[it].whatsapp }
+        val flags = recorded(cellular.map { CallSpan(rows[it].numberRaw, rows[it].firstMs, rows[it].lastMs) })
+        return cellular.filterIndexedTo(HashSet()) { at, _ -> flags.getOrElse(at) { false } }
     }
 
     private suspend fun rowUi(

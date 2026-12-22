@@ -77,6 +77,8 @@ import dev.rosty.phone.recents.RecentsViewModel
 import dev.rosty.phone.settings.backup.BackupEntry
 import dev.rosty.phone.settings.blocked.PhoneBlockedEntry
 import dev.rosty.phone.settings.data.DataEntry
+import dev.rosty.phone.settings.recording.RecordingSettingsEntry
+import dev.rosty.phone.settings.recording.RecordingsEntry
 import dev.rosty.phone.settings.rememberBackupModel
 import dev.rosty.phone.settings.rememberDataModel
 import dev.rosty.phone.settings.rememberQuickRepliesModel
@@ -100,7 +102,9 @@ import dev.rosty.phone.wa.WaRefusal
 import dev.rosty.platform.files.ExportDocument
 import dev.rosty.platform.files.FileResult
 import dev.rosty.platform.files.ShareIntents
+import dev.rosty.platform.recording.RecordingEvent
 import dev.rosty.platform.system.permissions.PermissionGroup
+import dev.rosty.platform.system.permissions.PermissionState
 import dev.rosty.platform.telephony.KeypadTone
 import dev.rosty.platform.wa.WaAnswerTiming
 import dev.rosty.shell.RostyShell
@@ -228,6 +232,8 @@ private fun rememberRecentsViewModel(container: PhoneContainer): RecentsViewMode
                         clipboard = container.clipboard,
                         reminders = container.callReminders,
                         homeCc = container::homeCc,
+                        recordingsChanged = container.recordings.recordings,
+                        recorded = container.recordings::recorded,
                         placeWhatsApp = container.waLauncher::place,
                         forgetWhatsApp = container.waCalls::forget,
                         whatsAppAvailable = container.waLauncher.available,
@@ -274,7 +280,10 @@ private class AndroidDetailsHost(
     private val starter: SystemStarter,
     private val export: (String, String) -> Unit,
     private val onLeave: () -> Unit = {},
+    private val shareRecorded: (String) -> Unit = {},
 ) : DetailsHost {
+    override fun shareRecording(name: String) = shareRecorded(name)
+
     override fun message(
         number: String,
         body: String?,
@@ -564,6 +573,20 @@ fun PhoneApp(
                 )
             }
         }
+    val recordingFailed = stringResource(R.string.rec_say_share_failed)
+    val shareRecording: (String) -> Unit =
+        remember(starter, container, overlays, recordingFailed) {
+            { name ->
+                scope.launch {
+                    val uri = container.recordings.share(name)
+                    if (uri == null) {
+                        overlays.showToast(recordingFailed)
+                    } else {
+                        starter.start(ShareIntents.file(uri, RECORDING_MIME, "$name.m4a"))
+                    }
+                }
+            }
+        }
     val detailsHost =
         remember(starter, exporter, container) {
             AndroidDetailsHost(
@@ -573,6 +596,7 @@ fun PhoneApp(
                     exporter.launch(name)
                 },
                 onLeave = container.leaves::leave,
+                shareRecorded = shareRecording,
             )
         }
     val details =
@@ -645,6 +669,7 @@ fun PhoneApp(
         // The ended summary has been shown: close the page (a collapsed call has nothing to close).
         if (navigator.current == PhoneRoute.InCall) navigator.pop()
     }
+    val record = rememberRecordAction(container, overlays)
     // A call placed from anywhere (or an SMS opened) and a call page opening close every sheet, menu and the keyboard.
     CloseOverlaysOnLeave(
         leaves = container.leaves.flow,
@@ -780,6 +805,10 @@ fun PhoneApp(
                     versionName = version,
                     blockedCount = blockList.rows.size.takeIf { blockList.ready },
                     simChoices = sims.visible,
+                    recording =
+                        container.recordingSettings.settings
+                            .collectAsState()
+                            .value.enabled,
                     links =
                         SettingsLinks(
                             openSetup = sheets::present,
@@ -857,6 +886,16 @@ fun PhoneApp(
                     onBackLongClick = popToRoot,
                 )
             }
+            entry<PhoneRoute.CallRecording> {
+                RecordingSettingsEntry(
+                    container,
+                    rememberSpeedDialModel(container),
+                    openRecordings = { navigator.push(PhoneRoute.Recordings) },
+                    onBack = pop,
+                    onBackLongClick = popToRoot,
+                )
+            }
+            entry<PhoneRoute.Recordings> { RecordingsEntry(container, shareRecording, pop, popToRoot) }
             entry<PhoneRoute.Blocked> {
                 PhoneBlockedEntry(container) { number ->
                     details.presentPerson(PersonTarget(null, persistentListOf(TargetNumber(number))))
@@ -894,7 +933,60 @@ fun PhoneApp(
                     inCallSheets,
                     onCollapse = pop,
                     photos = container.callPhotos,
+                    recorder = container.callRecorder,
+                    onRecord = record,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The Record button's action, asking for the microphone first when it is missing, and what the recorder has to say, in
+ * writing: the owner wants no sound of any kind.
+ */
+@Composable
+private fun rememberRecordAction(
+    container: PhoneContainer,
+    overlays: OverlayController,
+): (Int) -> Unit {
+    val resources = LocalContext.current.resources
+    val activity = LocalContext.current.findComponentActivity()
+    val recorder = container.callRecorder
+    var asked by remember { mutableStateOf<Int?>(null) }
+    val microphone =
+        rememberLauncherForActivityResult(container.permissions.contract(PermissionGroup.MICROPHONE)) { granted ->
+            container.permissions.refresh(activity)
+            val call = asked
+            asked = null
+            when {
+                !granted.values.all { it } -> overlays.showToast(resources.getString(R.string.rec_say_microphone))
+                call != null -> recorder.toggle(call)
+            }
+        }
+    LaunchedEffect(recorder, overlays, resources) {
+        recorder.events.collect { event ->
+            overlays.showToast(
+                resources.getString(
+                    when (event) {
+                        RecordingEvent.Saved -> R.string.rec_say_saved
+                        RecordingEvent.NoSound -> R.string.rec_say_no_sound
+                        RecordingEvent.NothingRecorded -> R.string.rec_say_nothing
+                        RecordingEvent.Failed -> R.string.rec_say_failed
+                        RecordingEvent.MicrophoneMissing -> R.string.rec_say_microphone
+                        RecordingEvent.NoSpace -> R.string.rec_say_no_space
+                    },
+                ),
+            )
+        }
+    }
+    return remember(container, microphone) {
+        { call ->
+            if (container.permissions.state(PermissionGroup.MICROPHONE).value is PermissionState.Granted) {
+                recorder.toggle(call)
+            } else {
+                asked = call
+                microphone.launch(Unit)
             }
         }
     }
@@ -910,6 +1002,7 @@ private class AndroidInCallHost(
 }
 
 private const val NO_CALL = -1
+private const val RECORDING_MIME = "audio/mp4"
 
 /**
  * How long a locked answer waits for a sibling app to hand its link over before the biometric prompt shows (round 7b):

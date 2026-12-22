@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +98,8 @@ object InCallTags {
     const val Timer = "incall-timer"
     const val Sim = "incall-sim"
     const val Collapse = "incall-collapse"
+    const val Record = "incall-record"
+    const val RecordTime = "incall-record-time"
     const val Mute = "incall-mute"
     const val Keypad = "incall-keypad"
     const val Audio = "incall-audio"
@@ -186,6 +189,10 @@ fun InCallContent(
     photo: Any? = null,
     /** A touch and hold on End with two calls or a conference: the "End all" menu. */
     onEndMenu: (Rect) -> Unit = {},
+    /** The Record button; null hides it (recording is off, or this call cannot be recorded). */
+    record: RecordUi? = null,
+    recordTimer: State<String> = NoTime,
+    onRecord: (Int) -> Unit = {},
 ) {
     SideEffect { InCallProbe.content.incrementAndGet() }
     val call = ui.call
@@ -211,7 +218,7 @@ fun InCallContent(
                         .padding(horizontal = InCallMetrics.SidePad),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    TopRow(ui, strings, onAction, onCollapse)
+                    TopRow(ui, strings, record, recordTimer, onRecord, onAction, onCollapse)
                     if (ui.keypad.open) {
                         KeypadHeader(ui, call, strings, onAction, Modifier.weight(1f))
                     } else {
@@ -249,11 +256,19 @@ fun InCallContent(
     }
 }
 
-/** The collapse button; with a second call the Held card fills the rest of the row (the row's height never changes). */
+private val NoTime: State<String> = mutableStateOf("")
+
+/**
+ * The collapse button and, at the end, Record; with a second call the Held card fills the space between them (the row's
+ * height never changes).
+ */
 @Composable
 private fun TopRow(
     ui: InCallUi,
     strings: InCallStrings,
+    record: RecordUi?,
+    recordTimer: State<String>,
+    onRecord: (Int) -> Unit,
     onAction: (InCallAction) -> Unit,
     onCollapse: () -> Unit,
 ) {
@@ -289,6 +304,16 @@ private fun TopRow(
                 enabled = ui.multi.swap.enabled,
                 onSwap = { onAction(InCallAction.Swap) },
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (record != null && ui.live) {
+            if (ui.multi.held == null) Spacer(Modifier.weight(1f))
+            RecordButton(
+                record,
+                strings,
+                recordTimer,
+                compact = ui.multi.held != null,
+                onClick = { onRecord(record.callId) },
             )
         }
     }

@@ -39,6 +39,11 @@ call_notes.rows
 call_notes.rows.no_match
 call_notes.set
 call_notes.set.remove_by_empty_text
+call_recording.for_calls
+call_recording.name
+call_recording.name.taken
+call_recording.plan
+call_recording.plan.limits
 call_reminder.list
 call_reminder.list.corrupt
 call_reminder.make

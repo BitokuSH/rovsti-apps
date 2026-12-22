@@ -74,4 +74,7 @@
     <string name="phone_type_work_pager">Work pager</string>
     <string name="phone_type_assistant">Assistant</string>
     <string name="phone_type_mms">MMS</string>
+    <!-- Call recording (CallRecordingService): silent, names nobody. -->
+    <string name="rec_notif_title">Recording call</string>
+    <string name="rec_notif_text">The sound stays on this phone</string>
 </resources>

@@ -397,6 +397,8 @@ internal fun HostedInCall(
     onAudio: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onTimerMenu: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     photo: Any? = null,
+    record: RecordUi? = null,
+    onRecord: (Int) -> Unit = {},
 ) {
     val navigator =
         remember {
@@ -430,6 +432,9 @@ internal fun HostedInCall(
                     onCollapse = {},
                     aura = aura,
                     photo = photo,
+                    record = record,
+                    recordTimer = rememberRecordTimer(record) { 0 },
+                    onRecord = onRecord,
                 )
             }
         }

@@ -75,6 +75,8 @@ class PhoneRoutesTest {
             PhoneRoute.Backup,
             PhoneRoute.Stats,
             PhoneRoute.Notes,
+            PhoneRoute.CallRecording,
+            PhoneRoute.Recordings,
         )
         ) {
             assertEquals(route.toString(), TabBarMode.Visible, chromeFor(route).tabBar)
@@ -92,6 +94,8 @@ class PhoneRoutesTest {
                 PhoneRoute.Backup to "Backup and restore",
                 PhoneRoute.Stats to "Call statistics",
                 PhoneRoute.Notes to "Notes",
+                PhoneRoute.CallRecording to "Call Recording",
+                PhoneRoute.Recordings to "Recordings",
             )
         for ((route, title) in pages) {
             assertEquals(route.toString(), title, chromeFor(route).largeTitle)
@@ -110,6 +114,8 @@ class PhoneRoutesTest {
                 PhoneRoute.Backup,
                 PhoneRoute.Stats,
                 PhoneRoute.Notes,
+                PhoneRoute.CallRecording,
+                PhoneRoute.Recordings,
             )
         val json = kotlinx.serialization.json.Json
         for (route in all) {
@@ -140,6 +146,8 @@ class PhoneRoutesTest {
                 PhoneRoute.Blocked,
                 PhoneRoute.Stats,
                 PhoneRoute.Notes,
+                PhoneRoute.CallRecording,
+                PhoneRoute.Recordings,
             )
         for (route in pushed) {
             if (route in roots) continue

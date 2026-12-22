@@ -140,6 +140,8 @@ object RecentsTags {
 
     fun whatsApp(key: String) = "recents-wa-$key"
 
+    fun recorded(key: String) = "recents-recorded-$key"
+
     fun chip(filter: RecentsFilter) = "chip-${filter.name}"
 }
 
@@ -433,6 +435,7 @@ private fun RowBody(
     val colors = RostyTheme.colors
     val type = RostyTheme.type
     val source = remember { MutableInteractionSource() }
+    val spoken = if (row.recorded) "${row.aria}, ${strings.recorded}" else row.aria
     val clickable =
         if (onClick != null) {
             Modifier.rowPress(source).clickable(
@@ -449,7 +452,7 @@ private fun RowBody(
             .fillMaxWidth()
             .heightIn(min = Sizes.rowMinTwoLine)
             .then(clickable)
-            .semantics(mergeDescendants = true) { contentDescription = row.aria }
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
             .padding(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.s, bottom = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -495,6 +498,15 @@ private fun RowBody(
                     tint = if (row.missed) colors.destructive else colors.labelSecondary,
                     size = Sizes.sourceGlyph,
                 )
+                if (row.recorded) {
+                    RostyIcon(
+                        RostyIcons.Mic,
+                        null,
+                        modifier = Modifier.padding(start = Spacing.xs).testTag(RecentsTags.recorded(row.key)),
+                        tint = colors.labelSecondary,
+                        size = Sizes.sourceGlyph,
+                    )
+                }
                 RostyText(
                     listOfNotNull(
                         // The arrow says the direction; "Emergency" takes the words so it fits one line at large fonts.

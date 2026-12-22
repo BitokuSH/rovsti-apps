@@ -206,6 +206,11 @@ internal object InCallMetrics {
     val TopBar = 44.dp
     val TopIcon = 24.dp
 
+    /** The Record capsule at the top-end. */
+    val RecordDot = 14.dp
+    val RecordRing = 2.dp
+    val RecordPadX = 14.dp
+
     /** The SIM chip. */
     val ChipHeight = 28.dp
     val ChipDot = 10.dp

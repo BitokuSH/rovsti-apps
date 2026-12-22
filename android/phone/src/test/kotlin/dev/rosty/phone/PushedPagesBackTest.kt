@@ -1,6 +1,7 @@
 package dev.rosty.phone
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -9,11 +10,18 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import dev.rosty.core.model.phone.HapticsLevel
 import dev.rosty.core.model.stops.Appearance
+import dev.rosty.phone.recording.NoRecordingActions
+import dev.rosty.phone.recording.Playback
+import dev.rosty.phone.recording.RecordingSample
 import dev.rosty.phone.settings.SettingsFixtures
 import dev.rosty.phone.settings.backup.BackupScreen
 import dev.rosty.phone.settings.blocked.BlockedContent
 import dev.rosty.phone.settings.blocked.BlockedSample
 import dev.rosty.phone.settings.data.DataScreen
+import dev.rosty.phone.settings.recording.NoRecordingSettings
+import dev.rosty.phone.settings.recording.RecordingSettingsScreen
+import dev.rosty.phone.settings.recording.RecordingSettingsUi
+import dev.rosty.phone.settings.recording.RecordingsScreen
 import dev.rosty.phone.settings.replies.QuickRepliesScreen
 import dev.rosty.phone.settings.sim.SimChoicesScreen
 import dev.rosty.phone.settings.speeddial.SpeedDialScreen
@@ -55,6 +63,10 @@ class PushedPagesBackTest : ShotTest() {
             PhoneRoute.SimChoices to { SimChoicesScreen(SettingsFixtures.sims(), {}) },
             PhoneRoute.Data to { DataScreen(SettingsFixtures.data(), {}, {}) },
             PhoneRoute.Backup to { BackupScreen({}, {}) },
+            PhoneRoute.CallRecording to { RecordingSettingsScreen(RecordingSettingsUi(), NoRecordingSettings) },
+            PhoneRoute.Recordings to {
+                RecordingsScreen(RecordingSample.list, mutableStateOf(Playback()), NoRecordingActions, {})
+            },
             PhoneRoute.Appearance to { AppearancePage(Appearance.entries.first(), {}) },
             PhoneRoute.Haptics to { HapticsPage(HapticsLevel.entries.first(), {}) },
             PhoneRoute.About to { AboutPage(about, onOpenLicences = {}) },

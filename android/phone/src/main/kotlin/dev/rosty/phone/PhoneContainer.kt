@@ -1,7 +1,10 @@
 package dev.rosty.phone
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.telephony.TelephonyManager
 import dev.rosty.core.Outcome
 import dev.rosty.core.Rust
@@ -76,6 +79,9 @@ import dev.rosty.phone.incoming.RegistryCallSource
 import dev.rosty.phone.notes.NotesViewModel
 import dev.rosty.phone.people.PhonePeopleSyncWorker
 import dev.rosty.phone.people.StandalonePeople
+import dev.rosty.phone.recording.PlayerEngine
+import dev.rosty.phone.recording.RecordingLibrary
+import dev.rosty.phone.recording.VoicePlayerEngine
 import dev.rosty.phone.setup.AndroidSetupFacts
 import dev.rosty.phone.setup.InMemorySetupMemory
 import dev.rosty.phone.setup.SetupFactsSource
@@ -102,6 +108,7 @@ import dev.rosty.platform.calllog.PrefsPrefixStore
 import dev.rosty.platform.contacts.AndroidContactsRepository
 import dev.rosty.platform.contacts.ContactsQuery
 import dev.rosty.platform.contacts.ContactsRepository
+import dev.rosty.platform.files.MediaShare
 import dev.rosty.platform.identity.CallerIdentity
 import dev.rosty.platform.identity.CallerIds
 import dev.rosty.platform.identity.DeviceContactsSource
@@ -110,6 +117,14 @@ import dev.rosty.platform.identity.PhoneNumbers
 import dev.rosty.platform.notify.ReminderItem
 import dev.rosty.platform.notify.ReminderRepositories
 import dev.rosty.platform.notify.RemindersRepository
+import dev.rosty.platform.recording.AacSink
+import dev.rosty.platform.recording.AndroidPcmInputs
+import dev.rosty.platform.recording.CallRecorder
+import dev.rosty.platform.recording.CallRecordingService
+import dev.rosty.platform.recording.CaptureParts
+import dev.rosty.platform.recording.RecordingRules
+import dev.rosty.platform.recording.RecordingSettingsStore
+import dev.rosty.platform.recording.RecordingStore
 import dev.rosty.platform.system.Handoff
 import dev.rosty.platform.system.SettingsMirror
 import dev.rosty.platform.system.permissions.AppPermissions
@@ -570,6 +585,104 @@ open class PhoneContainer(
     /** The SIM remembered for each number while the phone asks every time. */
     val simChoices: dev.rosty.phone.settings.sim.SimChoices by lazy { createSimChoices() }
 
+    /** The user's choices about call recording; readable in a cold process, without the core. */
+    val recordingSettings: RecordingSettingsStore by lazy { RecordingSettingsStore.of(context) }
+
+    /** The user accepted the notice, which turns recording on. */
+    fun acceptRecordingNotice() = recordingSettings.acceptNotice(clock())
+
+    /** The recorded calls on this phone. */
+    val recordingStore: RecordingStore by lazy {
+        RecordingStore(
+            dir = File(context.noBackupFilesDir, RecordingStore.DIR_NAME),
+            rules = createRecordingRules(),
+            limits = { recordingSettings.settings.value.limits },
+            clock = clock,
+            io = Dispatchers.IO,
+        )
+    }
+
+    /** Records cellular calls (AD-P1): the In-Call button and auto-record. The app starts it with [startRecording]. */
+    val callRecorder: CallRecorder by lazy { createCallRecorder() }
+
+    /** The recorded calls for the screens. */
+    val recordings: RecordingLibrary by lazy {
+        RecordingLibrary(
+            store = recordingStore,
+            engine = createPlayerEngine(),
+            files = files,
+            whoIs = ::whoIs,
+            forgetShared = { names -> MediaShare.forget(context, names.map { "$it.m4a" }) },
+            scope = scope,
+        )
+    }
+
+    /** Follows the cellular calls so auto-record can start; off the main thread, and nothing of the core is loaded. */
+    fun startRecording() = callRecorder.watch()
+
+    /** The name the call screens would show for [number], else the number as people read it. */
+    suspend fun whoIs(number: String): String =
+        callerIds.resolve(number)?.title?.takeIf { it.isNotBlank() } ?: numberDisplay.text(number)
+
+    /** Every number of the contact [id]. */
+    fun numbersOf(id: Long): List<String> =
+        (people.people.value as? People.Ready)
+            ?.contacts
+            ?.firstOrNull { it.id == id }
+            ?.numbers
+            .orEmpty()
+            .map { it.raw }
+
+    protected open fun createRecordingRules(): RecordingRules =
+        RecordingRules.of {
+            awaitRustReady()
+            ops
+        }
+
+    protected open fun createPlayerEngine(): PlayerEngine = VoicePlayerEngine(context)
+
+    protected open fun createCallRecorder(): CallRecorder =
+        CallRecorder(
+            calls = CallRegistry.state,
+            settings = recordingSettings.settings,
+            store = recordingStore,
+            parts = CaptureParts(AndroidPcmInputs(), AacSink, Dispatchers.IO),
+            foreground = CallRecordingService.foreground(context),
+            hasMicrophone = {
+                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            },
+            isEmergency = ::isEmergencyNumber,
+            sameNumber = ::sameLine,
+            scope = scope,
+            elapsed = SystemClock::elapsedRealtime,
+        )
+
+    /** The platform's own list (it knows the network's numbers), or 112 / 911 when it cannot say. */
+    private fun isEmergencyNumber(number: String): Boolean =
+        PhoneNumbers.kindOf(number) == NumberKind.Emergency ||
+            try {
+                context.getSystemService(TelephonyManager::class.java)?.isEmergencyNumber(number) == true
+            } catch (_: RuntimeException) {
+                false
+            }
+
+    /** Whether [a] and [b] are one line, however each was written. */
+    private fun sameLine(
+        a: String,
+        b: String,
+    ): Boolean {
+        val one = PhoneNumbers.e164(a, homeRegion)
+        return if (one !=
+            null
+        ) {
+            one == PhoneNumbers.e164(b, homeRegion)
+        } else {
+            a.digits() == b.digits() && a.digits() != ""
+        }
+    }
+
+    private fun String.digits() = filter { it.isDigit() }
+
     /** What Android says about the Setup checklist rows. */
     val setupFacts: SetupFactsSource by lazy { createSetupFacts() }
 
@@ -783,6 +896,7 @@ open class PhoneContainer(
             scope = scope,
             clock = clock,
             kindOf = callerIds::kind,
+            library = recordings,
         )
 
     protected open fun createCalls(): CallsApi = CallRegistry

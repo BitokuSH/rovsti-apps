@@ -803,6 +803,16 @@ object RostyIcons {
         }
     }
 
+    /** Plays a recording. */
+    val Play: ImageVector by lazy {
+        filled("Play") {
+            moveTo(7.5f, 5f)
+            lineTo(19f, 12f)
+            lineTo(7.5f, 19f)
+            close()
+        }
+    }
+
     /** The Bluetooth rune: a Bluetooth route. */
     val Bluetooth: ImageVector by lazy {
         stroked("Bluetooth") {

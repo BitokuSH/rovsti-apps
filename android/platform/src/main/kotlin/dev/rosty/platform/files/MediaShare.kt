@@ -157,6 +157,18 @@ object MediaShare {
         }
     }
 
+    /** Deletes the copies [stageForShare] made under any of [names]: what the user deletes must not stay in the cache. */
+    fun forget(
+        context: Context,
+        names: Collection<String>,
+    ) {
+        val ends = names.map { "-" + safeName(it, it) }
+        dir(context)
+            .listFiles()
+            ?.filter { file -> file.isFile && ends.any { file.name.endsWith(it) } }
+            ?.forEach { it.delete() }
+    }
+
     /** Copies [path] into `cache/share` (as [name] when given) and returns its provider URI; null on failure. */
     fun stageForShare(
         context: Context,

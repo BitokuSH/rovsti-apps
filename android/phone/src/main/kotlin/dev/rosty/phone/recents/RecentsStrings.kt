@@ -17,6 +17,7 @@ class RecentsStrings(
     private val res: Resources,
 ) {
     val search: String = res.getString(R.string.recents_search_placeholder)
+    val recorded: String = res.getString(R.string.rec_marker)
     val select: String = res.getString(R.string.recents_select)
     val selectAll: String = res.getString(R.string.recents_select_all)
     val deselectAll: String = res.getString(R.string.recents_deselect_all)

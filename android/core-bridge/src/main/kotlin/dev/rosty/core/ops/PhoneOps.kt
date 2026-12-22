@@ -100,6 +100,12 @@ import dev.rosty.core.model.phone.PrefsLoadAnswer
 import dev.rosty.core.model.phone.PrefsSaveRequest
 import dev.rosty.core.model.phone.PrunePlanAnswer
 import dev.rosty.core.model.phone.PrunePlanRequest
+import dev.rosty.core.model.phone.RecordingNameAnswer
+import dev.rosty.core.model.phone.RecordingNameRequest
+import dev.rosty.core.model.phone.RecordingPlanAnswer
+import dev.rosty.core.model.phone.RecordingPlanRequest
+import dev.rosty.core.model.phone.RecordingsForCallsAnswer
+import dev.rosty.core.model.phone.RecordingsForCallsRequest
 import dev.rosty.core.model.phone.RedialAnswer
 import dev.rosty.core.model.phone.RedialRequest
 import dev.rosty.core.model.phone.RefreshDelta
@@ -217,6 +223,15 @@ interface PhoneOps {
 
     /** All notes as text and CSV. */
     suspend fun notesExport(req: NotesExportRequest): Outcome<NotesExportAnswer>
+
+    /** The file name of a new call recording: local time and direction, never a number. */
+    suspend fun recordingName(req: RecordingNameRequest): Outcome<RecordingNameAnswer>
+
+    /** Which call recordings the user's limits delete. */
+    suspend fun recordingPlan(req: RecordingPlanRequest): Outcome<RecordingPlanAnswer>
+
+    /** The recordings of each call, oldest first. */
+    suspend fun recordingsForCalls(req: RecordingsForCallsRequest): Outcome<RecordingsForCallsAnswer>
 
     /** Totals, bars and top people for a range. */
     suspend fun statsOverview(req: OverviewRequest): Outcome<OverviewAnswer>
@@ -421,6 +436,9 @@ interface PhoneOps {
                 "call_notes.for_calls",
                 "call_notes.details",
                 "call_notes.export",
+                "call_recording.name",
+                "call_recording.plan",
+                "call_recording.for_calls",
                 "call_stats.overview",
                 "call_stats.person",
                 "call_stats.bucket",
@@ -553,6 +571,20 @@ class NativePhoneOps(
 
     override suspend fun notesExport(req: NotesExportRequest) =
         core.call("call_notes.export", req, NotesExportRequest.serializer(), NotesExportAnswer.serializer())
+
+    override suspend fun recordingName(req: RecordingNameRequest) =
+        core.call("call_recording.name", req, RecordingNameRequest.serializer(), RecordingNameAnswer.serializer())
+
+    override suspend fun recordingPlan(req: RecordingPlanRequest) =
+        core.call("call_recording.plan", req, RecordingPlanRequest.serializer(), RecordingPlanAnswer.serializer())
+
+    override suspend fun recordingsForCalls(req: RecordingsForCallsRequest) =
+        core.call(
+            "call_recording.for_calls",
+            req,
+            RecordingsForCallsRequest.serializer(),
+            RecordingsForCallsAnswer.serializer(),
+        )
 
     override suspend fun statsOverview(req: OverviewRequest) =
         core.call("call_stats.overview", req, OverviewRequest.serializer(), OverviewAnswer.serializer())

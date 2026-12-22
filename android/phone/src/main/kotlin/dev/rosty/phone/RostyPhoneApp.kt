@@ -71,6 +71,10 @@ class RostyPhoneApp :
         step("people") {
             Thread({ runCatching { container.startPeople() } }, "people-start").start()
         }
+        // Call recording follows the calls (auto-record starts with one); reads one preferences file, never the core.
+        step("recording") {
+            Thread({ runCatching { container.startRecording() } }, "recording-start").start()
+        }
         // Old contact photos go, off the main thread.
         step("prune") {
             Thread({ ContactPhotos.prune(this, SystemRostyClock.nowMillis()) }, "photo-prune").start()

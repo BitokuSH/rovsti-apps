@@ -13,6 +13,7 @@ import dev.rosty.phone.data.BlockRepo
 import dev.rosty.phone.data.CallPlacer
 import dev.rosty.phone.data.T0
 import dev.rosty.phone.recents.RecentsRig
+import dev.rosty.phone.recording.RecordingLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -78,7 +79,10 @@ internal class DetailsRig(
             compute = Dispatchers.Default,
         )
 
-    fun call(target: CallDetailsTarget): CallDetailsViewModel =
+    fun call(
+        target: CallDetailsTarget,
+        library: RecordingLibrary? = null,
+    ): CallDetailsViewModel =
         CallDetailsViewModel(
             target = target,
             recents = base.repo,
@@ -94,6 +98,7 @@ internal class DetailsRig(
             clock = { T0 + 60_000 },
             tzOffsetS = { 0 },
             compute = Dispatchers.Default,
+            library = library,
         )
 }
 

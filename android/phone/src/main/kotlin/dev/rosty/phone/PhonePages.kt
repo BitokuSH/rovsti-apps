@@ -58,6 +58,7 @@ object PhoneTags {
     const val SimRow = "phone-settings-sim-row"
     const val DataRow = "phone-settings-data-row"
     const val BackupRow = "phone-settings-backup-row"
+    const val RecordingRow = "phone-settings-recording-row"
 
     fun root(route: String) = "phone-root-$route"
 }
@@ -222,6 +223,8 @@ fun PhoneSettingsPage(
     blockedCount: Int? = null,
     /** Two or more SIMs: SIM choices is listed only then. */
     simChoices: Boolean = false,
+    /** Call recording is on. */
+    recording: Boolean = false,
     onBack: (() -> Unit)? = null,
     onBackLongClick: (() -> Unit)? = null,
     onSetupAction: (SetupAction) -> Unit = {},
@@ -282,6 +285,12 @@ fun PhoneSettingsPage(
                     pageRow(RostyIcons.Keypad, R.string.settings_speed_dial, PhoneTags.SpeedDialRow) {
                         links.openRoute(PhoneRoute.SpeedDialPage)
                     },
+                    pageRow(
+                        RostyIcons.Mic,
+                        R.string.rec_settings_title,
+                        PhoneTags.RecordingRow,
+                        value = stringResource(if (recording) R.string.rec_state_on else R.string.rec_state_off),
+                    ) { links.openRoute(PhoneRoute.CallRecording) },
                 ) +
                     listOfNotNull(
                         if (simChoices) {

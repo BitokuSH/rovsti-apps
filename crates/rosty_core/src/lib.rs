@@ -11,6 +11,7 @@ pub mod call;
 pub mod call_log;
 pub mod call_log_query;
 pub mod call_notes;
+pub mod call_recording;
 pub mod call_stats;
 pub mod caller_id;
 pub mod calling_code;

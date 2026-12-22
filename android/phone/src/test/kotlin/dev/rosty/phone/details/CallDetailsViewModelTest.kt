@@ -4,6 +4,9 @@ import dev.rosty.core.model.phone.CallType
 import dev.rosty.core.model.phone.EntryRef
 import dev.rosty.core.model.phone.HistoryLine
 import dev.rosty.phone.HostRust
+import dev.rosty.phone.data.tempDir
+import dev.rosty.phone.recording.LibraryRig
+import dev.rosty.phone.settings.until
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 /**
  * E5.4 Call details decisions on the REAL Rust core: the core's words, the note with Undo, delete with Undo,
@@ -66,6 +70,41 @@ class CallDetailsViewModelTest {
             model.onAction(CallDetailsAction.Share)
             val share = model.nextEffect<CallDetailsEffect.ShareText>().text
             assertTrue("the share text names the person", share.startsWith("Call with Ayse Yilmaz"))
+        }
+
+    @Test fun theRecordingsOfThisCallAreListedPlayedAndDeleted() =
+        runBlocking {
+            val rig = DetailsRig(host, scope).also { it.ready() }
+            val line =
+                rig
+                    .person(Ayse)
+                    .loaded()
+                    .history
+                    .first()
+                    .line
+            val recorded = LibraryRig(File(tempDir("rosty-recorded")), scope)
+            recorded.put("mine", line.number, line.dateMs)
+            recorded.put("another", line.number, line.dateMs - 3_600_000)
+            val model = rig.call(CallDetailsTarget(line, "Ayse Yilmaz"), recorded.library)
+            assertEquals(
+                "mine",
+                model.recordings
+                    .until { it.isNotEmpty() }
+                    .single()
+                    .name,
+            )
+            model.onAction(CallDetailsAction.PlayRecording("mine"))
+            model.playback.until { it.playing }
+            model.onAction(CallDetailsAction.DeleteRecording("mine"))
+            model.recordings.until { it.isEmpty() }
+            assertEquals(
+                listOf("another"),
+                recorded.store.recordings.value
+                    ?.map { it.name },
+            )
+            recorded.engine.works = false
+            model.onAction(CallDetailsAction.PlayRecording("another"))
+            assertEquals(CallDetailsNotice.PlayFailed, model.nextEffect<CallDetailsEffect.Say>().notice)
         }
 
     @Test fun aSavedNoteIsStoredAndComesBackInTheCopyText() =

@@ -22,6 +22,9 @@ import dev.rosty.phone.data.PhoneStore
 import dev.rosty.phone.data.RecentsRepository
 import dev.rosty.phone.data.Sims
 import dev.rosty.phone.details.photo.PersonPhoto
+import dev.rosty.phone.recording.Playback
+import dev.rosty.phone.recording.RecordingLibrary
+import dev.rosty.phone.recording.RecordingUi
 import dev.rosty.platform.calllog.CallLogRepository
 import dev.rosty.platform.calllog.CallLogResult
 import dev.rosty.platform.calllog.Restorable
@@ -29,6 +32,7 @@ import dev.rosty.platform.files.ClipboardRepository
 import dev.rosty.platform.notify.ReminderItem
 import dev.rosty.platform.notify.RemindersRepository
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,8 +40,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -102,6 +108,15 @@ sealed interface CallDetailsAction {
     data class Undo(
         val undo: CallDetailsUndo,
     ) : CallDetailsAction
+
+    /** Plays or pauses. */
+    data class PlayRecording(
+        val name: String,
+    ) : CallDetailsAction
+
+    data class DeleteRecording(
+        val name: String,
+    ) : CallDetailsAction
 }
 
 /** What Undo puts back: the removed note, or the deleted call. */
@@ -124,6 +139,7 @@ enum class CallDetailsNotice {
     ReminderFailed,
     NoteFailed,
     UndoFailed,
+    PlayFailed,
 }
 
 enum class CallDetailsUndoKind { NoteDeleted, CallDeleted }
@@ -190,6 +206,7 @@ class CallDetailsViewModel(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     /** What the call's number is (X.4.3a): a short code or an emergency number shows as dialled, never named. */
     private val kindOf: suspend (String) -> NumberKind = { NumberKind.Normal },
+    private val library: RecordingLibrary? = null,
 ) {
     private val effects = Channel<CallDetailsEffect>(Channel.BUFFERED)
     val effect = effects.receiveAsFlow()
@@ -209,7 +226,16 @@ class CallDetailsViewModel(
             .flowOn(compute)
             .stateIn(scope, SharingStarted.Eagerly, CallDetailsUi())
 
+    /** The recordings of this call, oldest first; a WhatsApp call has none. */
+    val recordings: StateFlow<ImmutableList<RecordingUi>> =
+        (library?.takeIf { line.entry is EntryRef.Log }?.ofCall(line.number, line.dateMs) ?: flowOf(persistentListOf()))
+            .flowOn(compute)
+            .stateIn(scope, SharingStarted.Eagerly, persistentListOf())
+
+    val playback: StateFlow<Playback> = library?.playback ?: MutableStateFlow(Playback())
+
     fun close() {
+        library?.stop()
         scope.cancel()
     }
 
@@ -274,7 +300,13 @@ class CallDetailsViewModel(
             is CallDetailsAction.Remind -> scope.launch { remind(action.slot) }
             is CallDetailsAction.RemindAtTime -> scope.launch { remind(ReminderSlot.In15Min, action.atMs) }
             is CallDetailsAction.Undo -> scope.launch { undo(action.undo) }
+            is CallDetailsAction.PlayRecording -> scope.launch { play(action.name) }
+            is CallDetailsAction.DeleteRecording -> scope.launch { library?.delete(listOf(action.name)) }
         }
+    }
+
+    private suspend fun play(name: String) {
+        if (library?.toggle(name) == false) notice(CallDetailsNotice.PlayFailed)
     }
 
     private fun say(effect: CallDetailsEffect) {

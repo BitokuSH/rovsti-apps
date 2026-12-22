@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -54,15 +56,23 @@ import dev.rosty.design.theme.RostyTheme
 import dev.rosty.design.theme.Spacing
 import dev.rosty.design.time.LocalRostyClock
 import dev.rosty.phone.DetailsMetrics
+import dev.rosty.phone.R
 import dev.rosty.phone.details.photo.PersonPhoto
 import dev.rosty.phone.details.photo.PersonPhotoAvatar
 import dev.rosty.phone.people.rememberWhatsAppPicture
+import dev.rosty.phone.recording.Playback
+import dev.rosty.phone.recording.RecordingActions
+import dev.rosty.phone.recording.RecordingRow
+import dev.rosty.phone.recording.RecordingUi
+import dev.rosty.phone.recording.confirmDeleteRecording
 import dev.rosty.phone.remind.RemindStrings
 import dev.rosty.phone.remind.RemindTime
 import dev.rosty.phone.remind.menuAnchor
 import dev.rosty.phone.remind.presentRemindMenu
 import dev.rosty.phone.remind.remindMenuItems
 import dev.rosty.phone.remind.showTimePicker
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 /** Test tags of the Call details sheet. */
 object CallDetailsTags {
@@ -78,6 +88,7 @@ object CallDetailsTags {
     const val Share = "call-details-share"
     const val Remind = "call-details-remind"
     const val Delete = "call-details-delete"
+    const val Recordings = "call-details-recordings"
 }
 
 /**
@@ -105,6 +116,9 @@ fun ColumnScope.CallDetailsContent(
     onAction: (CallDetailsAction) -> Unit,
     onEditStart: () -> Unit = {},
     modifier: Modifier = Modifier,
+    recordings: ImmutableList<RecordingUi> = persistentListOf(),
+    playback: State<Playback> = NotPlaying,
+    recordingActions: RecordingActions? = null,
 ) {
     val colors = RostyTheme.colors
     var saved by remember { mutableStateOf("") }
@@ -185,6 +199,15 @@ fun ColumnScope.CallDetailsContent(
                 ui.duration?.let { infoRow(strings.durationLabel, it) }
                 infoRow(strings.channelLabel, ui.channel)
                 infoRow(strings.numberLabel, ui.number)
+            }
+            if (recordings.isNotEmpty() && recordingActions != null) {
+                Box(Modifier.height(Spacing.sectionGap))
+                InsetGroupedSection(
+                    Modifier.testTag(CallDetailsTags.Recordings),
+                    header = pluralStringResource(R.plurals.rec_section, recordings.size),
+                ) {
+                    for (one in recordings) row { RecordingRow(one, playback.value, recordingActions) }
+                }
             }
             Box(Modifier.height(Spacing.sectionGap))
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter)) {
@@ -294,6 +317,7 @@ fun ColumnScope.CallDetailsContent(
     }
 }
 
+private val NotPlaying: State<Playback> = mutableStateOf(Playback())
 private const val NOTE_MIN_LINES = 3
 private const val NOTE_MAX_LINES = 6
 
@@ -319,6 +343,23 @@ fun ColumnScope.CallDetailsSheet(
     val note = rememberTextFieldState()
     DisposableEffect(model) { onDispose { model.close() } }
     CallDetailsEffects(model, host, strings, onClose)
+    val recordings by model.recordings.collectAsState()
+    val overlays = LocalOverlayOrNull.current
+    val resources = LocalContext.current.resources
+    val recordingActions =
+        remember(model, host, overlays, resources) {
+            object : RecordingActions {
+                override fun play(name: String) = model.onAction(CallDetailsAction.PlayRecording(name))
+
+                override fun share(name: String) = host.shareRecording(name)
+
+                override fun delete(name: String) {
+                    overlays?.confirmDeleteRecording(resources::getString) {
+                        model.onAction(CallDetailsAction.DeleteRecording(name))
+                    }
+                }
+            }
+        }
     CallDetailsContent(
         ui = ui,
         who = model.target.who,
@@ -327,6 +368,9 @@ fun ColumnScope.CallDetailsSheet(
         photo = model.target.photo,
         onAction = model::onAction,
         onEditStart = { sheet.animateToDetent(sheet.detentOffsets.lastIndex) },
+        recordings = recordings,
+        playback = model.playback.collectAsState(),
+        recordingActions = recordingActions,
     )
 }
 

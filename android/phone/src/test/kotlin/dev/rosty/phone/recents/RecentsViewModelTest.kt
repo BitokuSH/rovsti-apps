@@ -52,6 +52,17 @@ class RecentsViewModelTest {
     /** Collects the state for the test's lifetime (the view model's flows only run with a subscriber). */
     private fun RecentsViewModel.watch() = state.onEach { }.launchIn(scope)
 
+    @Test fun aRecordedCallIsMarkedAsSoonAsItsRecordingIsThere() =
+        runBlocking {
+            val rig = rig()
+            val model = rig.model().also { it.watch() }
+            assertTrue(model.loaded().rows.none { it.recorded })
+            rig.recordedNumbers = setOf("+905559998877")
+            rig.recordingsChanged.value++
+            val ui = model.loaded { ui -> ui.rows.any { it.recorded } }
+            assertEquals(listOf("Mert Kaya"), ui.rows.filter { it.recorded }.map { it.title })
+        }
+
     @Test fun theRowsAreTheCoresRunsWithItsWordsAndDaySections() =
         runBlocking {
             val model = rig().model().also { it.watch() }

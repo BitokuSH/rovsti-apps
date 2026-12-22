@@ -15,6 +15,11 @@ import dev.rosty.design.overlay.Detent
 import dev.rosty.design.overlay.LocalOverlayOrNull
 import dev.rosty.design.overlay.OverlayController
 import dev.rosty.design.overlay.SheetEntry
+import dev.rosty.phone.recording.NoRecordingActions
+import dev.rosty.phone.recording.RecordingActions
+import dev.rosty.phone.recording.RecordingSample
+import dev.rosty.phone.recording.RecordingUi
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
@@ -140,6 +145,8 @@ internal class CallHarness(
     val actions = mutableListOf<CallDetailsAction>()
     var editStarts = 0
     var photo: dev.rosty.phone.details.photo.PersonPhoto? = null
+    var recordings: ImmutableList<RecordingUi> = persistentListOf()
+    var onPlay: (String) -> Unit = {}
     lateinit var note: TextFieldState
 }
 
@@ -159,6 +166,12 @@ internal fun OverlayController.presentCall(
                 photo = h.photo,
                 onAction = { h.actions += it },
                 onEditStart = { h.editStarts++ },
+                recordings = h.recordings,
+                playback = remember { mutableStateOf(RecordingSample.playing) },
+                recordingActions =
+                    object : RecordingActions by NoRecordingActions {
+                        override fun play(name: String) = h.onPlay(name)
+                    },
             )
         },
     ) as SheetEntry

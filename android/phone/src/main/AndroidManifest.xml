@@ -157,6 +157,13 @@
             android:exported="false"
             android:foregroundServiceType="microphone|phoneCall" />
 
+        <!-- Runs only while a cellular call is being recorded (AD-P1), so the microphone stays open when the user leaves
+             the call screen. -->
+        <service
+            android:name="dev.rosty.platform.recording.CallRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <!-- People sync v2 S11 (Phone without Contacts): WorkManager runs the foreground PhonePeopleSyncWorker in its own
              service, as dataSync (the call services above keep their own types); the notification's Stop action is
              :people's receiver. -->

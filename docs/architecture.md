@@ -365,6 +365,18 @@ happens, so a call is answerable without the UI. `MainActivity` sets
 error view if the UI process dies while ringing. Telecom rings (the app plays no sound);
 `ProximityController` blanks the screen at the ear.
 
+### Phone: call recording (AD-P1)
+
+- **AD-P1 Cellular calls only, honest about silence.** Android keeps the call line for system apps
+  (`CAPTURE_AUDIO_OUTPUT`) and may mute an ordinary app's microphone during a call without an error.
+  `CallCapture` (`android/platform/recording`) tries `VOICE_CALL`, `VOICE_RECOGNITION`, then `MIC`, and accepts a
+  source only when real sound arrives; a call that stays silent leaves no file and the app says so. Recordings
+  are `.m4a` files with a `.json` beside them in `noBackupFilesDir/recordings` and leave the app only through the
+  share sheet. `CallRecordingService` (foreground, `microphone`) runs only while recording. Off by default behind a written notice the
+  user must accept; no sound is ever played (owner's decision). WhatsApp and emergency calls are never
+  recorded. Names, limits and which recording belongs to which call are `rosty_core::call_recording`. Plan
+  and device tests: `_bmad-output/kotlin-ui/plans/call-recording.md`.
+
 Android only grants the dialer and SMS roles to apps that declare all of these
 components. Until they exist, the apps run in read-only preview mode.
 

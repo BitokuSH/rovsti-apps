@@ -155,6 +155,14 @@ class PhoneManifestTest {
         )
     }
 
+    /** While a call is recorded the microphone stays open in the background; nobody else may start that. */
+    @Test fun theRecordingServiceIsPrivateAndOfTypeMicrophone() {
+        val service = manifest.component("dev.rosty.platform.recording.CallRecordingService")
+        assertEquals("service", service.kind)
+        assertEquals(false, service.exported)
+        assertEquals("microphone", service.attributes["foregroundServiceType"])
+    }
+
     @Test fun receiversAndTheShareProviderKeepTheirNames() {
         val action = manifest.component("$pkg.CallActionReceiver")
         assertEquals(false, action.exported)
@@ -257,6 +265,8 @@ class PhoneManifestTest {
                 "$pkg.wa.WaLockedCallActivity",
                 "$pkg.RostyInCallService",
                 "dev.rosty.platform.wa.WaCallService",
+                // Holds the microphone while a cellular call is recorded.
+                "dev.rosty.platform.recording.CallRecordingService",
                 "$pkg.CallActionReceiver",
                 "$pkg.wa.WaCallActionReceiver",
                 "$pkg.VoicemailReceiver",
