@@ -3,6 +3,7 @@ package dev.rosty.phone.wa
 import dev.rosty.core.model.phone.CallDirection
 import dev.rosty.core.model.phone.CallPhase
 import dev.rosty.core.model.wa.CallSummary
+import dev.rosty.core.model.wa.WaIds
 import dev.rosty.platform.wa.WaOngoingCall
 import dev.rosty.platform.wa.WaProximity
 import kotlinx.coroutines.CoroutineScope
@@ -66,7 +67,9 @@ class WaInCallEffects(
             return
         }
         val since = if (active) connectedAt.getOrPut(call.callId) { clock() } else 0L
-        describe(WaOngoingCall(call.callId, WaRingNotifier.titleOf(call), since))
+        describe(
+            WaOngoingCall(call.callId, WaRingNotifier.titleOf(call), since, WaIds.number(call.peer, call.peerAlt)),
+        )
     }
 
     companion object {

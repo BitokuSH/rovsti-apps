@@ -90,10 +90,10 @@ class WaInCallEffectsTest {
         runTest(UnconfinedTestDispatcher()) {
             start()
             calls.value = listOf(call(CallPhase.Ringing, CallDirection.Out))
-            assertEquals(WaOngoingCall("c1", "Ada", 0L), described.last())
+            assertEquals(WaOngoingCall("c1", "Ada", 0L, NUMBER), described.last())
             now = 7_000L
             calls.value = listOf(call(CallPhase.Active, CallDirection.Out))
-            assertEquals(WaOngoingCall("c1", "Ada", 7_000L), described.last())
+            assertEquals(WaOngoingCall("c1", "Ada", 7_000L, NUMBER), described.last())
             now = 9_000L
             muted.value = setOf("c1")
             assertEquals("the connect time stays", 7_000L, described.last()?.connectedMs)
@@ -105,5 +105,12 @@ class WaInCallEffectsTest {
         assertNull(WaInCallEffects.liveCall(listOf(call(CallPhase.Ringing))))
         val active = call(CallPhase.Active, id = "c2")
         assertEquals(active, WaInCallEffects.liveCall(listOf(call(CallPhase.Ringing), active)))
+    }
+
+    private companion object {
+        /** What `WaIds.number` reads out of the peer below. */
+        val NUMBER =
+            dev.rosty.core.model.wa.WaIds
+                .number("905551112233@s.whatsapp.net", null)
     }
 }

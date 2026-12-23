@@ -1454,7 +1454,7 @@ object CallRegistry : CallsApi {
         val photo = entries[call.callId]?.photo
         var posted = postIncoming(manager) { CallNotifications.incoming(context, call, allowed, photo) }
         // The platform may still refuse the CallStyle one: the plain heads-up cannot be.
-        if (!posted) posted = postIncoming(manager) { CallNotifications.incomingHeadsUp(context, call) }
+        if (!posted) posted = postIncoming(manager) { CallNotifications.incomingHeadsUp(context, call, photo = photo) }
         if (!posted) {
             incomingKey = null
             return
@@ -1515,10 +1515,13 @@ object CallRegistry : CallsApi {
             ongoingKey = null
             return
         }
-        if (call.key == ongoingKey) return
-        ongoingKey = call.key
+        val photo = entries[call.callId]?.photo
+        // The photo is found after the call started: it re-posts the notification too.
+        val key = "${call.key}|${photo != null}"
+        if (key == ongoingKey) return
+        ongoingKey = key
         try {
-            val notification = CallNotifications.ongoing(context, call, entries[call.callId]?.photo)
+            val notification = CallNotifications.ongoing(context, call, photo)
             if (foregroundStarted) {
                 context
                     .getSystemService(NotificationManager::class.java)

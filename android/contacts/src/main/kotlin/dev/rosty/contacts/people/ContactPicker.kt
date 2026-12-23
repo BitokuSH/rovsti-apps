@@ -94,10 +94,11 @@ fun OverlayController.presentContactPicker(
 fun OverlayController.presentContactChooser(
     title: String,
     rows: ImmutableList<PersonItem>,
+    onDismissed: () -> Unit = {},
     onPick: (Long) -> Unit,
 ) {
     present(
-        SheetEntry(title = title, detents = persistentListOf(Detent.Large)) { sheet ->
+        SheetEntry(title = title, detents = persistentListOf(Detent.Large), onDismissed = onDismissed) { sheet ->
             ContactPickerContent(title, "", rows, emptySet(), sheet, { it.firstOrNull()?.let(onPick) }, single = true)
         },
     )

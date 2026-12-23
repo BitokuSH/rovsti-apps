@@ -30,6 +30,7 @@ import dev.rosty.design.overlay.OverlayController
 import dev.rosty.design.overlay.SheetEntry
 import dev.rosty.design.overlay.showToast
 import dev.rosty.design.transition.TabNavigator
+import dev.rosty.phone.contacts.AddToContacts
 import dev.rosty.phone.contacts.PhoneContactsScreen
 import dev.rosty.phone.contacts.PhoneContactsViewModel
 import dev.rosty.phone.data.People
@@ -65,7 +66,6 @@ import dev.rosty.phone.keypad.KeypadAction
 import dev.rosty.phone.keypad.KeypadHost
 import dev.rosty.phone.keypad.KeypadScreen
 import dev.rosty.phone.keypad.KeypadViewModel
-import dev.rosty.phone.keypad.addContactIntent
 import dev.rosty.phone.notes.NotesHost
 import dev.rosty.phone.notes.NotesPage
 import dev.rosty.phone.notes.NotesViewModel
@@ -249,6 +249,7 @@ private fun rememberRecentsViewModel(container: PhoneContainer): RecentsViewMode
 /** Recents' Android side: the SMS composer, the contact editor, the share sheet. */
 private class AndroidRecentsHost(
     private val starter: SystemStarter,
+    private val contacts: AddToContacts,
     private val details: (String, () -> Unit) -> Unit,
     private val onLeave: () -> Unit = {},
 ) : RecentsHost {
@@ -257,7 +258,7 @@ private class AndroidRecentsHost(
         body: String?,
     ) = launch(ShareIntents.sendSmsTo(number, body), onLeave)
 
-    override fun addContact(number: String) = launch(addContactIntent(number, create = false))
+    override fun addContact(number: String) = contacts.ask(number)
 
     override fun share(text: String) = launch(Intent.createChooser(ShareIntents.text(text), null))
 
@@ -278,6 +279,7 @@ private class AndroidRecentsHost(
 /** The details sheets' Android side: the SMS composer, the contact editor, the share sheet and the CSV picker. */
 private class AndroidDetailsHost(
     private val starter: SystemStarter,
+    private val contacts: AddToContacts,
     private val export: (String, String) -> Unit,
     private val onLeave: () -> Unit = {},
     private val shareRecorded: (String) -> Unit = {},
@@ -289,7 +291,7 @@ private class AndroidDetailsHost(
         body: String?,
     ) = launch(ShareIntents.sendSmsTo(number, body), onLeave)
 
-    override fun addContact(number: String) = launch(addContactIntent(number, create = false))
+    override fun addContact(number: String) = contacts.ask(number)
 
     override fun editContact(contactId: Long) =
         launch(
@@ -321,6 +323,7 @@ private class AndroidDetailsHost(
 /** The Keypad's Android side: the DTMF tone, the contact editor, the share sheet and the SMS app. */
 private class AndroidKeypadHost(
     private val starter: SystemStarter,
+    private val contacts: AddToContacts,
     private val openContacts: (Int) -> Unit,
     private val onLeave: () -> Unit = {},
 ) : KeypadHost {
@@ -337,7 +340,7 @@ private class AndroidKeypadHost(
     override fun addContact(
         number: String,
         create: Boolean,
-    ) = launch(addContactIntent(number, create))
+    ) = if (create) contacts.create(number) else contacts.addToExisting(number)
 
     override fun share(text: String) = launch(Intent.createChooser(ShareIntents.text(text), null))
 
@@ -587,10 +590,16 @@ fun PhoneApp(
                 }
             }
         }
+    val favoritesModel = rememberFavoritesViewModel(container)
+    val addToContacts =
+        remember(starter, overlays, favoritesModel, context) {
+            AddToContacts(context, starter, overlays, favoritesModel.state)
+        }
     val detailsHost =
-        remember(starter, exporter, container) {
+        remember(starter, exporter, container, addToContacts) {
             AndroidDetailsHost(
                 starter,
+                addToContacts,
                 export = { name, csv ->
                     pendingCsv = name to csv
                     exporter.launch(name)
@@ -653,7 +662,6 @@ fun PhoneApp(
             )
         }
     val inCallUi by inCall.state.collectAsState()
-    val favoritesModel = rememberFavoritesViewModel(container)
     val inCallSheets =
         remember(overlays, inCallStrings, inCall, starter, favoritesModel) {
             InCallSheets(
@@ -716,10 +724,9 @@ fun PhoneApp(
             }
         }
     val newContact: () -> Unit =
-        remember(starter) {
+        remember(addToContacts) {
             {
-                starter.start(addContactIntent("", create = true))
-                Unit
+                addToContacts.create("")
             }
         }
 
@@ -762,8 +769,8 @@ fun PhoneApp(
             }
             entry<PhoneRoute.Recents> {
                 val host =
-                    remember(starter, openDetails) {
-                        AndroidRecentsHost(starter, openDetails, container.leaves::leave)
+                    remember(starter, openDetails, addToContacts) {
+                        AndroidRecentsHost(starter, addToContacts, openDetails, container.leaves::leave)
                     }
                 RecentsScreen(
                     model = recentsModel,
@@ -778,8 +785,13 @@ fun PhoneApp(
             entry<PhoneRoute.Keypad> {
                 val model = rememberKeypadViewModel(container)
                 val host =
-                    remember(starter, navigator) {
-                        AndroidKeypadHost(starter, { navigator.select(ContactsTab) }, container.leaves::leave)
+                    remember(starter, navigator, addToContacts) {
+                        AndroidKeypadHost(
+                            starter,
+                            addToContacts,
+                            { navigator.select(ContactsTab) },
+                            container.leaves::leave,
+                        )
                     }
                 val dial by container.pendingDial.collectAsState()
                 LaunchedEffect(dial) {

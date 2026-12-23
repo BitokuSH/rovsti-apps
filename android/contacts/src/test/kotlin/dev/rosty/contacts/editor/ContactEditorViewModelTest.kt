@@ -3,6 +3,7 @@
 package dev.rosty.contacts.editor
 
 import androidx.lifecycle.SavedStateHandle
+import dev.rosty.contacts.DraftSeed
 import dev.rosty.contacts.R
 import dev.rosty.contacts.card.SampleCards
 import dev.rosty.contacts.en
@@ -108,6 +109,19 @@ class ContactEditorViewModelTest {
         )
         r.model.onAction(EditorAction.RequestClose)
         assertEquals(EditorEffect.Close, r.effect())
+    }
+
+    @Test fun aNumberFromAnotherAppJoinsTheContactAsAnUnsavedChange() {
+        val r = rig { EditorRig(id = 1, seed = DraftSeed(number = "0555 999 88 77")) }
+        val state = r.stateWhere { it.phase == EditorPhase.Ready && it.dirty }
+        assertEquals("Ayşe", state.draft.given)
+        assertEquals(
+            "0555 999 88 77",
+            state.draft.numbers
+                .last()
+                .value,
+        )
+        assertTrue(state.canSave)
     }
 
     @Test fun closingWithChangesAsksFirstAndDiscardCloses() {

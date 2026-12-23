@@ -301,7 +301,7 @@ internal fun FoldingTabGroup(
                     backdrop = pressedBackdrop,
                     shape = { ContinuousCapsule },
                     effects = {
-                        vibrancy()
+                        // Rosty: no vibrancy() here. It made a red avatar under the selected tab glow.
                         blur(8.dp.toPx() * (1f - dampedDragAnimation.pressProgress.coerceIn(0f, 1f)))
                         slotLens()
                     },

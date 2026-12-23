@@ -11,7 +11,9 @@ import androidx.compose.ui.res.stringResource
 import dev.rosty.contacts.card.ContactCardPage
 import dev.rosty.contacts.cleanup.CleanupPage
 import dev.rosty.contacts.dupes.DupesPage
+import dev.rosty.contacts.editor.AddToContactPage
 import dev.rosty.contacts.editor.ContactEditorPage
+import dev.rosty.contacts.editor.rememberLeaveToCaller
 import dev.rosty.contacts.emergency.EmergencyPage
 import dev.rosty.contacts.favorites.FavoritesPage
 import dev.rosty.contacts.favorites.UpcomingPage
@@ -170,8 +172,15 @@ fun ContactsApp(
             ContactCardPage(container, route.id, navigator, pop, openStudio = route.makeCard)
         }
         entry<ContactsRoute.ContactEditor> { route ->
-            ContactEditorPage(container, route, outcome = { _, _ -> }, onClosed = pop)
+            val leave = rememberLeaveToCaller(navigator)
+            ContactEditorPage(
+                container,
+                route,
+                outcome = { _, _ -> },
+                onClosed = if (route.fromOutside) leave else pop,
+            )
         }
+        entry<ContactsRoute.AddToContact> { route -> AddToContactPage(container, route, navigator) }
         entry<ContactsRoute.Trash> { TrashPage(container, pop) }
         entry<ContactsRoute.GroupPage> { route -> GroupPageDestination(container, route.id, navigator, pop) }
         entry<ContactsRoute.UpcomingBirthdays> { UpcomingPage(container, navigator, pop) }

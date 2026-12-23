@@ -96,6 +96,10 @@ internal val TabBarRowHeight = 68.dp
 /** Convx FloatingNavBar.kt: `FloatingTabBarDefaults.sizes()` content padding of the tab group is 4 dp on every side. */
 internal val TabBarGroupPadding = 4.dp
 
+private const val BarVibrancy = 0.2f
+private const val BarBlur = 10f
+private const val BarLensHeight = 0.40f
+private const val BarLensAmount = 0.35f
 private val GlyphSlot = 32.dp
 private val GlyphSize = 26.dp
 
@@ -179,7 +183,15 @@ fun RostyTabBar(
 
     // Convx FloatingNavBar.kt: the bar's glass is the nav-bar liquidGlass over the root backdrop; the highlight comes
     // from GlassTintTokens. A surface without a backdrop (content level) paints the grouped fill, as rostyGlass does.
-    val glassConfig = LocalGlassEffectConfig.current
+    // The avatars of a list pass right under the bar's start edge: with the preset's doubled colour and deep lens a red
+    // one was drawn out along the rim as a glowing red line. The bar keeps the glass but lets colours through as they are.
+    val glassConfig =
+        LocalGlassEffectConfig.current.copy(
+            vibrancy = BarVibrancy,
+            blurRadius = BarBlur,
+            lensHeight = BarLensHeight,
+            lensAmount = BarLensAmount,
+        )
     val isDark = glassUsesDarkAppearance()
     val hasBackdrop = LocalIosBackdrop.current != null
     val barGlass =

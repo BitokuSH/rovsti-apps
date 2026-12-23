@@ -167,10 +167,25 @@ class ContactEditorViewModel(
             } else {
                 newDraft(list)
             }
-        val keyed = keysFor(initial)
-        edit.update { it.copy(phase = EditorPhase.Ready, initial = initial, draft = initial, keys = keyed) }
+        // Another app's number for a contact that exists is an unsaved change: Save is on, Cancel leaves it out.
+        val draft = if (id != null) initial.plus(seed) else initial
+        val keyed = keysFor(draft)
+        edit.update { it.copy(phase = EditorPhase.Ready, initial = initial, draft = draft, keys = keyed) }
         persist()
     }
+
+    private fun ContactDraft.plus(seed: DraftSeed?): ContactDraft {
+        val number = seed?.number?.trim().orEmpty()
+        val email = seed?.email?.trim().orEmpty()
+        val newNumber = number.isNotEmpty() && numbers.none { it.value.digits() == number.digits() }
+        val newEmail = email.isNotEmpty() && emails.none { it.value.equals(email, ignoreCase = true) }
+        return copy(
+            numbers = if (newNumber) numbers + DraftField(number, FieldKind.Mobile) else numbers,
+            emails = if (newEmail) emails + DraftField(email, FieldKind.Home) else emails,
+        )
+    }
+
+    private fun String.digits(): String = filter { it.isDigit() || it == '+' }
 
     private suspend fun labelOf(account: Account): String =
         (ops.accountLabel(AccountLabelRequest(account.key)) as? Outcome.Ok)?.value?.label ?: account.name

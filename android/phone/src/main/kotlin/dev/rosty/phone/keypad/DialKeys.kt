@@ -7,7 +7,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -180,37 +182,39 @@ internal fun DigitKey(
                     lineHeight = digitSize,
                     textAlign = TextAlign.Center,
                 )
-            if (voicemail != null) {
-                RostyIcon(voicemail, null, tint = colors.labelPrimary, size = diameter * VOICEMAIL_RATIO)
-                if (showLetters) {
-                    IosText(char.toString(), color = colors.labelSecondary, style = digit.copy(fontSize = lettersSize))
+            IosText(
+                char.toString(),
+                color = colors.labelPrimary,
+                style = digit.copy(fontWeight = FontWeight.Normal),
+            )
+            // The 1 looks like every other key: its digit large, the tape where the others have their letters.
+            if (showLetters && voicemail != null) {
+                // As high as a line of letters, so the digit stands level with its neighbours.
+                Box(
+                    Modifier.height(with(density) { lettersSize.toDp() }).wrapContentHeight(unbounded = true),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RostyIcon(voicemail, null, tint = colors.labelSecondary, size = diameter * VOICEMAIL_RATIO)
                 }
-            } else {
+            } else if (showLetters && letters.isNotEmpty()) {
                 IosText(
-                    char.toString(),
-                    color = colors.labelPrimary,
-                    style = digit.copy(fontWeight = FontWeight.Normal),
+                    letters,
+                    color = colors.labelSecondary,
+                    style =
+                        RostyTheme.type.caption2.copy(
+                            fontSize = lettersSize,
+                            lineHeight = lettersSize,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = LETTER_SPACING,
+                        ),
                 )
-                if (showLetters && letters.isNotEmpty()) {
-                    IosText(
-                        letters,
-                        color = colors.labelSecondary,
-                        style =
-                            RostyTheme.type.caption2.copy(
-                                fontSize = lettersSize,
-                                lineHeight = lettersSize,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = LETTER_SPACING,
-                            ),
-                    )
-                }
             }
         }
     }
 }
 
 private const val SHEET_KEY_ALPHA = 0.10f
-private const val VOICEMAIL_RATIO = 0.30f
+private const val VOICEMAIL_RATIO = 0.20f
 private val LETTER_SPACING =
     androidx.compose.ui.unit
         .TextUnit(1.5f, androidx.compose.ui.unit.TextUnitType.Sp)

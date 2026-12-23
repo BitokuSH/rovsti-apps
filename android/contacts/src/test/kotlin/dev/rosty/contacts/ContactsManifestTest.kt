@@ -103,18 +103,32 @@ class ContactsManifestTest {
         assertEquals("singleTop", main.launchMode)
         assertEquals("adjustResize", main.attributes["windowSoftInputMode"])
         assertEquals("portrait", main.attributes["screenOrientation"])
-        assertEquals(3, main.filters.size)
+        assertEquals(7, main.filters.size)
 
-        val launcher = main.filters.single { "android.intent.action.MAIN" in it.actions }
+        val launcher = main.filters.single { "android.intent.category.LAUNCHER" in it.categories }
         assertEquals(setOf("android.intent.category.LAUNCHER"), launcher.categories)
 
         val send = main.filters.single { "android.intent.action.SEND" in it.actions }
         assertEquals(vcardTypes, send.mimeTypes)
         assertEquals(setOf("android.intent.category.DEFAULT"), send.categories)
 
-        val view = main.filters.single { "android.intent.action.VIEW" in it.actions }
+        val view = main.filters.single { "text/vcard" in it.mimeTypes && "android.intent.action.VIEW" in it.actions }
         assertEquals(vcardTypes, view.mimeTypes)
         assertEquals(setOf("content"), view.schemes)
+    }
+
+    /** Any app's "new contact", "add to contact" and "edit contact" can open Rosty Contacts. */
+    @Test fun itCanBeThePhonesContactsApp() {
+        val filters = manifest.component("dev.rosty.contacts.MainActivity").filters
+        assertTrue(filters.any { "android.intent.category.APP_CONTACTS" in it.categories })
+        val insert = filters.single { "android.intent.action.INSERT" in it.actions }
+        assertTrue("vnd.android.cursor.dir/raw_contact" in insert.mimeTypes)
+        assertTrue("vnd.android.cursor.dir/contact" in insert.mimeTypes)
+        val either = filters.single { "android.intent.action.INSERT_OR_EDIT" in it.actions }
+        assertTrue("vnd.android.cursor.item/contact" in either.mimeTypes)
+        val edit = filters.single { "android.intent.action.EDIT" in it.actions }
+        assertTrue("android.intent.action.VIEW" in edit.actions)
+        assertEquals(setOf("vnd.android.cursor.item/contact"), edit.mimeTypes)
     }
 
     @Test fun receiverAndShareProviderKeepTheirBridgeNames() {

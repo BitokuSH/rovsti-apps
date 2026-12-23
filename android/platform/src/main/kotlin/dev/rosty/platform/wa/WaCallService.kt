@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -15,8 +16,11 @@ import androidx.core.content.ContextCompat
 import dev.rosty.core.log.RostyLog
 import dev.rosty.platform.PlatformComponents
 import dev.rosty.platform.R
+import dev.rosty.platform.notify.LiveCall
 import dev.rosty.platform.notify.NotificationIcon
 import dev.rosty.platform.notify.NotificationKind
+import dev.rosty.platform.notify.NotifyPhotos
+import dev.rosty.platform.notify.PersonIcon
 import dev.rosty.platform.notify.PlatformChannels
 
 /** The WhatsApp call the ongoing notification shows: its id, the caller's title and when it connected (0: not yet). */
@@ -24,6 +28,8 @@ data class WaOngoingCall(
     val callId: String,
     val title: String,
     val connectedMs: Long = 0L,
+    /** The caller's number, for their photo; null when WhatsApp hides it. */
+    val number: String? = null,
 )
 
 /**
@@ -44,7 +50,9 @@ class WaCallService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (!showForeground(ongoing)) stopSelf()
+        val call = ongoing
+        if (!showForeground(call)) stopSelf()
+        call?.let { findFace(it, Handler(Looper.getMainLooper())) }
         return START_NOT_STICKY
     }
 
@@ -61,7 +69,7 @@ class WaCallService : Service() {
     /** `startForeground` with the notification for [call]; false when the system refuses. */
     private fun showForeground(call: WaOngoingCall?): Boolean =
         try {
-            val notification = notification(this, call)
+            val notification = notification(this, call, faces[call?.callId])
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(ID, notification, typesFor(Build.VERSION.SDK_INT, isDialer(this)))
             } else {
@@ -74,6 +82,22 @@ class WaCallService : Service() {
             RostyLog.w("wa", "WA call foreground service refused", e)
             false
         }
+
+    /** Looks the person's photo up once per call, off the main thread, and shows it when there is one. */
+    private fun findFace(
+        call: WaOngoingCall,
+        main: Handler,
+    ) {
+        val number = call.number ?: return
+        if (faces.containsKey(call.callId)) return
+        lookup.execute {
+            val photo = NotifyPhotos.person(applicationContext, number).photo ?: return@execute
+            main.post {
+                if (ongoing?.callId != call.callId || faces.putIfAbsent(call.callId, photo) != null) return@post
+                running?.showForeground(ongoing)
+            }
+        }
+    }
 
     companion object {
         /** The id of the ongoing notification. */
@@ -90,6 +114,12 @@ class WaCallService : Service() {
 
         @Volatile private var ongoing: WaOngoingCall? = null
 
+        /** The photo of the call's person by call id, once looked up. */
+        private val faces = java.util.concurrent.ConcurrentHashMap<String, Icon>()
+        private val lookup =
+            java.util.concurrent.Executors
+                .newSingleThreadExecutor()
+
         @Volatile private var running: WaCallService? = null
 
         /**
@@ -99,8 +129,16 @@ class WaCallService : Service() {
         fun describe(call: WaOngoingCall?) {
             if (call == ongoing) return
             ongoing = call
-            if (call == null) return
-            Handler(Looper.getMainLooper()).post { running?.showForeground(call) }
+            if (call == null) {
+                faces.clear()
+                return
+            }
+            val main = Handler(Looper.getMainLooper())
+            main.post {
+                val service = running ?: return@post
+                service.showForeground(call)
+                service.findFace(call, main)
+            }
         }
 
         /**
@@ -110,6 +148,7 @@ class WaCallService : Service() {
         fun notification(
             context: Context,
             call: WaOngoingCall?,
+            photo: Icon? = null,
         ): Notification {
             PlatformChannels.ensure(context, PlatformChannels.ONGOING_CALL)
             val title =
@@ -117,10 +156,11 @@ class WaCallService : Service() {
                     ?.title
                     ?.takeIf { it.isNotBlank() && it != WaIncomingNotice.FALLBACK_TITLE }
                     ?.let { WaIncoming.displayTitle(context, it) }
+            val face = photo ?: title?.let { PersonIcon.of(it) }
             val builder =
                 Notification
                     .Builder(context, PlatformChannels.ONGOING_CALL)
-                    .let { NotificationIcon.apply(it, context, NotificationKind.WA_CALL) }
+                    .let { NotificationIcon.apply(it, context, NotificationKind.WA_CALL, face) }
                     .setContentTitle(title ?: context.getString(R.string.wa_call_title))
                     .setContentText(context.getString(R.string.wa_call_ongoing))
                     .setCategory(Notification.CATEGORY_CALL)
@@ -137,9 +177,17 @@ class WaCallService : Service() {
                     Person
                         .Builder()
                         .setName(title ?: context.getString(R.string.wa_call_title))
+                        .setIcon(face)
                         .setImportant(true)
                         .build()
                 builder.setStyle(Notification.CallStyle.forOngoingCall(person, hangUp))
+                LiveCall.apply(
+                    builder,
+                    title = title ?: context.getString(R.string.wa_call_title),
+                    text = context.getString(R.string.wa_call_ongoing),
+                    face = face ?: PersonIcon.of(""),
+                    connectedMs = call.connectedMs,
+                )
             }
             return builder.build()
         }

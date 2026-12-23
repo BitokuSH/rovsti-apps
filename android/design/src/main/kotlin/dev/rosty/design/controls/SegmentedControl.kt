@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.rosty.design.backdrop.Backdrop
@@ -77,6 +80,23 @@ import kotlin.math.roundToInt
 private val TrackHeight = 36.dp
 private val HitHeight = 48.dp
 private val PuckInset = 2.dp
+
+/** How far the held pill grows past its slot on every side. */
+private val PuckOverhang = 9.dp
+
+/** Clear space recorded around the track, so the held pill sees where the track ends instead of a smeared edge. */
+private val RecordedMargin = 24.dp
+
+/** Lays the content out [margin] larger on every side without taking more room. */
+private fun Modifier.outset(margin: Dp): Modifier =
+    layout { measurable, constraints ->
+        val extra = margin.roundToPx()
+        val placeable =
+            measurable.measure(
+                Constraints.fixed(constraints.maxWidth + 2 * extra, constraints.maxHeight + 2 * extra),
+            )
+        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-extra, -extra) }
+    }
 
 /** The slot index (0-based, in layout order) under [x] for a control [widthPx] wide with [count] slots. */
 internal fun segmentUnder(
@@ -129,7 +149,8 @@ fun SegmentedControl(
                 valueRange = 0f..last,
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 1.2f,
+                // The springs run from 0 to 1 beyond rest; the pill turns that into its overhang.
+                pressedScale = 2f,
                 onDragStarted = {},
                 onDragStopped = {},
                 onDrag = { _, _ -> },
@@ -326,9 +347,11 @@ fun SegmentedControl(
             Modifier
                 .fillMaxWidth()
                 .height(TrackHeight)
+                .outset(RecordedMargin)
                 .alpha(0f)
                 .clearAndSetSemantics {}
-                .layerBackdrop(trackBackdrop),
+                .layerBackdrop(trackBackdrop)
+                .padding(RecordedMargin),
         ) {
             Box(
                 Modifier
@@ -358,8 +381,9 @@ fun SegmentedControl(
                         effects = {
                             val progress = damped.pressProgress
                             lens(
+                                // Short enough that the rim bends the track's edge and never reaches the labels.
+                                8f.dp.toPx() * progress,
                                 10f.dp.toPx() * progress,
-                                14f.dp.toPx() * progress,
                                 chromaticAberration = true,
                             )
                         },
@@ -376,8 +400,11 @@ fun SegmentedControl(
                             InnerShadow(radius = 8f.dp * progress, alpha = progress)
                         },
                         layerBlock = {
-                            scaleX = damped.scaleX
-                            scaleY = damped.scaleY
+                            // Held, the pill stands well clear of the track (which it bends), as iOS's does. Ending on
+                            // the track's own edge, the lens smeared that line along the whole rim.
+                            val grow = PuckOverhang.toPx() * 2f
+                            scaleX = 1f + (damped.scaleX - 1f) * grow / size.width.coerceAtLeast(1f)
+                            scaleY = 1f + (damped.scaleY - 1f) * grow / size.height.coerceAtLeast(1f)
                             val velocity = damped.velocity / 10f
                             scaleX /= 1f - (velocity * 0.75f).coerceIn(-0.2f, 0.2f)
                             scaleY *= 1f - (velocity * 0.25f).coerceIn(-0.2f, 0.2f)

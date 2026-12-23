@@ -2,6 +2,7 @@ package dev.rosty.contacts
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.ContactsContract
 import dev.rosty.contacts.en
 import dev.rosty.design.text.UiText
 import dev.rosty.design.transition.TabBarMode
@@ -203,5 +204,32 @@ class ContactsRoutesTest {
             listOf("Contacts", "Favorites", "Groups", "Settings"),
             contactsTabItems("Contacts", "Favorites", "Groups", "Settings").map { it.label },
         )
+    }
+
+    @Test fun anotherAppsInsertAndEditOpenTheEditorWithItsNumber() {
+        val phone = extras { putCharSequence(ContactsContract.Intents.Insert.PHONE, " 0555 111 22 33 ") }
+        val seed = DraftSeed(number = "0555 111 22 33")
+        assertEquals(
+            ContactsTab to listOf(ContactsRoute.ContactEditor(null, seed, fromOutside = true)),
+            contactsRouteFor(Intent.ACTION_INSERT, null, null, phone),
+        )
+        assertEquals(
+            ContactsTab to listOf(ContactsRoute.AddToContact(seed)),
+            contactsRouteFor(Intent.ACTION_INSERT_OR_EDIT, null, null, phone),
+        )
+        for (uri in listOf(
+            "content://com.android.contacts/contacts/7",
+            "content://com.android.contacts/contacts/lookup/3i5a/7",
+        )) {
+            assertEquals(
+                ContactsTab to listOf(ContactsRoute.ContactEditor(7, seed, fromOutside = true)),
+                contactsRouteFor(Intent.ACTION_EDIT, uri, null, phone),
+            )
+            assertEquals(
+                ContactsTab to listOf(ContactsRoute.ContactCard(7)),
+                contactsRouteFor(Intent.ACTION_VIEW, uri, null, null),
+            )
+        }
+        assertNull(contactsRouteFor(Intent.ACTION_EDIT, "content://other/contacts/7", null, phone))
     }
 }

@@ -87,6 +87,9 @@
     <string name="notif_reminder_set">Reminder set</string>
     <string name="notif_open_message">Open the message</string>
     <string name="notif_incoming_call">Incoming call</string>
+    <string name="notif_ongoing_call">Ongoing call</string>
+    <string name="notif_on_hold">On hold</string>
+    <string name="notif_calls">%1$d calls</string>
     <string name="notif_decline">Decline</string>
     <string name="notif_answer">Answer</string>
     <string name="notif_photo">Photo</string>

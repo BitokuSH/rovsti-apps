@@ -1,6 +1,8 @@
 package dev.rosty.phone.keypad
 
+import android.content.ContentUris
 import android.content.Intent
+import android.provider.ContactsContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -713,12 +715,33 @@ internal fun matchesSheet(
         }
     }
 
-/** Builds the intent the app uses for "Add to Contacts" / "Create New Contact" (kept pure for the tests). */
-fun addContactIntent(
+/**
+ * The phone's contacts app on a new contact with [number]. An insert is asked for on the DIRECTORY type: with the item
+ * type no contacts app answers.
+ */
+fun newContactIntent(number: String): Intent =
+    Intent(Intent.ACTION_INSERT).apply {
+        type = ContactsContract.RawContacts.CONTENT_TYPE
+        if (number.isNotBlank()) putExtra(ContactsContract.Intents.Insert.PHONE, number)
+    }
+
+/** The phone's contacts app on the editor of contact [contactId], with [number] added to it. */
+fun addToContactIntent(
+    contactId: Long,
     number: String,
-    create: Boolean,
 ): Intent =
-    Intent(if (create) Intent.ACTION_INSERT else Intent.ACTION_INSERT_OR_EDIT).apply {
-        type = android.provider.ContactsContract.Contacts.CONTENT_ITEM_TYPE
-        putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, number)
+    Intent(Intent.ACTION_EDIT).apply {
+        setDataAndType(
+            ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId),
+            ContactsContract.Contacts.CONTENT_ITEM_TYPE,
+        )
+        putExtra(ContactsContract.Intents.Insert.PHONE, number)
+        putExtra("finishActivityOnSaveCompleted", true)
+    }
+
+/** For a phone whose contacts this app may not read: the contacts app asks which contact itself. */
+fun insertOrEditIntent(number: String): Intent =
+    Intent(Intent.ACTION_INSERT_OR_EDIT).apply {
+        type = ContactsContract.Contacts.CONTENT_ITEM_TYPE
+        putExtra(ContactsContract.Intents.Insert.PHONE, number)
     }

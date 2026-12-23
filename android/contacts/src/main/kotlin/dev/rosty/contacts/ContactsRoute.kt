@@ -2,6 +2,7 @@ package dev.rosty.contacts
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.ContactsContract
 import androidx.compose.ui.res.stringResource
 import dev.rosty.design.chrome.TabItem
 import dev.rosty.design.icons.RostyIcons
@@ -44,11 +45,21 @@ sealed interface ContactsRoute {
         val makeCard: Boolean = false,
     ) : ContactsRoute
 
-    /** [id] null creates a contact; [seed] pre-fills a new one. */
+    /**
+     * [id] null creates a contact; [seed] pre-fills a new one, or adds its number and e-mail to contact [id]. With
+     * [fromOutside] another app asked (an INSERT or EDIT intent): closing the editor goes back to that app.
+     */
     @Serializable
     data class ContactEditor(
         val id: Long? = null,
         val seed: DraftSeed? = null,
+        val fromOutside: Boolean = false,
+    ) : ContactsRoute
+
+    /** Another app's INSERT_OR_EDIT: asks whether [seed] becomes a new contact or joins one that exists. */
+    @Serializable
+    data class AddToContact(
+        val seed: DraftSeed,
     ) : ContactsRoute
 
     @Serializable
@@ -194,6 +205,7 @@ fun chromeFor(
 
         is ContactsRoute.ContactCard,
         is ContactsRoute.ContactEditor,
+        is ContactsRoute.AddToContact,
         ContactsRoute.Trash,
         is ContactsRoute.GroupPage,
         ContactsRoute.UpcomingBirthdays,
@@ -314,6 +326,25 @@ fun contactsRouteFor(
         val makeCard = extras?.getBoolean(BirthdayReminders.EXTRA_MAKE_CARD, false) == true
         return ContactsTab to listOf(ContactsRoute.ContactCard(contact, makeCard))
     }
+    val seed = seedOf(extras)
+    val known = contactOfUri(dataUri)
+    when (action) {
+        Intent.ACTION_INSERT -> {
+            return ContactsTab to listOf(ContactsRoute.ContactEditor(null, seed, fromOutside = true))
+        }
+
+        Intent.ACTION_INSERT_OR_EDIT -> {
+            return ContactsTab to listOf(ContactsRoute.AddToContact(seed))
+        }
+
+        Intent.ACTION_EDIT -> {
+            return known?.let { ContactsTab to listOf(ContactsRoute.ContactEditor(it, seed, fromOutside = true)) }
+        }
+
+        Intent.ACTION_VIEW -> {
+            if (known != null) return ContactsTab to listOf(ContactsRoute.ContactCard(known))
+        }
+    }
     val vcard =
         when (action) {
             Intent.ACTION_SEND -> streamUri
@@ -322,6 +353,32 @@ fun contactsRouteFor(
         }?.takeIf { it.isNotBlank() }
     return vcard?.let { ContactsTab to listOf(ContactsRoute.Intake(it)) }
 }
+
+/** What another app wants in the contact: the standard insert extras. */
+private fun seedOf(extras: Bundle?): DraftSeed {
+    fun text(key: String): String =
+        extras
+            ?.getCharSequence(key)
+            ?.toString()
+            ?.trim()
+            .orEmpty()
+    return DraftSeed(
+        name = text(ContactsContract.Intents.Insert.NAME),
+        number = text(ContactsContract.Intents.Insert.PHONE),
+        email = text(ContactsContract.Intents.Insert.EMAIL),
+    )
+}
+
+/** The id in `content://com.android.contacts/contacts/7` or `.../contacts/lookup/<key>/7`; null for any other URI. */
+private fun contactOfUri(uri: String?): Long? =
+    uri
+        ?.substringAfter("content://$CONTACTS_AUTHORITY/contacts/", "")
+        ?.substringBefore('?')
+        ?.substringAfterLast('/')
+        ?.toLongOrNull()
+        ?.takeIf { it > 0 }
+
+private const val CONTACTS_AUTHORITY = "com.android.contacts"
 
 /** The contact id of the extra; a missing, non-numeric or non-positive value is no link. */
 private fun contactIdOf(extras: Bundle?): Long? {

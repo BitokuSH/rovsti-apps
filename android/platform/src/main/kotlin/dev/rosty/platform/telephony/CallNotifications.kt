@@ -12,8 +12,10 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import dev.rosty.platform.PlatformComponents
 import dev.rosty.platform.R
+import dev.rosty.platform.notify.LiveCall
 import dev.rosty.platform.notify.NotificationIcon
 import dev.rosty.platform.notify.NotificationKind
+import dev.rosty.platform.notify.PersonIcon
 import dev.rosty.platform.notify.PlatformChannels
 
 /** Builds the call notifications. Kotlin only: nothing here touches GPUI (AD-17). */
@@ -83,15 +85,16 @@ object CallNotifications {
         context: Context,
         call: IncomingCall,
         fullScreenAllowed: Boolean,
-        /** The caller's contact photo (F39); null shows the platform's initials. */
+        /** The caller's contact photo (F39); null shows the initials. */
         photo: Icon? = null,
     ): Notification {
         ensureChannels(context)
+        val face = photo ?: PersonIcon.of(call.title, call.contactId?.toString() ?: call.title)
         val person =
             Person
                 .Builder()
                 .setName(call.title)
-                .setIcon(photo)
+                .setIcon(face)
                 .setImportant(true)
                 .build()
         val show = showIncomingIntent(context, call.callId)
@@ -101,11 +104,11 @@ object CallNotifications {
         // notification nor carries a full-screen intent, and the incoming one is posted by a plain
         // notify(). Without the permission the heads-up falls back to ordinary Answer / Decline
         // actions (AD-2), which never throws.
-        if (!fullScreenAllowed) return incomingHeadsUp(context, call, show, answer, decline, photo)
+        if (!fullScreenAllowed) return incomingHeadsUp(context, call, show, answer, decline, face)
         val builder =
             Notification
                 .Builder(context, CHANNEL_INCOMING)
-                .let { NotificationIcon.apply(it, context, NotificationKind.CALL_INCOMING) }
+                .let { NotificationIcon.apply(it, context, NotificationKind.CALL_INCOMING, face) }
                 .setStyle(Notification.CallStyle.forIncomingCall(person, decline, answer))
                 .setContentIntent(show)
                 .setCategory(Notification.CATEGORY_CALL)
@@ -144,10 +147,11 @@ object CallNotifications {
     ): Notification {
         ensureChannels(context)
         val icon = NotificationIcon.small(context, NotificationKind.CALL_INCOMING)
+        val face = photo ?: PersonIcon.of(call.title, call.contactId?.toString() ?: call.title)
         val builder =
             Notification
                 .Builder(context, CHANNEL_INCOMING)
-                .let { NotificationIcon.apply(it, context, NotificationKind.CALL_INCOMING) }
+                .let { NotificationIcon.apply(it, context, NotificationKind.CALL_INCOMING, face) }
                 .setContentTitle(call.title)
                 .setContentText(
                     if (call.emergency) {
@@ -165,7 +169,6 @@ object CallNotifications {
                 .addAction(
                     Notification.Action.Builder(icon, context.getString(R.string.notif_decline), decline).build(),
                 ).addAction(Notification.Action.Builder(icon, context.getString(R.string.notif_answer), answer).build())
-        photo?.let { builder.setLargeIcon(it) }
         if (call.canMessage) {
             builder.addAction(
                 Notification.Action
@@ -229,15 +232,16 @@ object CallNotifications {
     fun ongoing(
         context: Context,
         call: OngoingCall,
-        /** The caller's contact photo (F39); null shows the platform's initials. */
+        /** The caller's contact photo (F39); null shows the initials. */
         photo: Icon? = null,
     ): Notification {
         ensureChannels(context)
+        val face = photo ?: PersonIcon.of(call.title, call.contactId?.toString() ?: call.title)
         val person =
             Person
                 .Builder()
                 .setName(call.title)
-                .setIcon(photo)
+                .setIcon(face)
                 .setImportant(true)
                 .build()
         val open =
@@ -258,8 +262,10 @@ object CallNotifications {
         val builder =
             Notification
                 .Builder(context, CHANNEL_ONGOING)
-                .let { NotificationIcon.apply(it, context, NotificationKind.CALL_ONGOING) }
+                .let { NotificationIcon.apply(it, context, NotificationKind.CALL_ONGOING, face) }
                 .setStyle(Notification.CallStyle.forOngoingCall(person, end))
+                // A Live Update must have a title of its own; the style alone does not count.
+                .setContentTitle(call.title)
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -269,17 +275,18 @@ object CallNotifications {
             builder.setWhen(call.connectTimeMs).setShowWhen(true).setUsesChronometer(true)
         }
         // End on the notification ends every call (documented); in-app End ends the foreground one.
-        val subtext = if (call.callCount > 1) "${call.callCount} calls" else null
-        if (call.emergency) {
-            val emergency = context.getString(R.string.notif_emergency)
-            builder.setContentText(
-                listOfNotNull(emergency, "On hold".takeIf { call.holding }, subtext).joinToString(" · "),
-            )
-        } else if (call.holding) {
-            builder.setContentText(if (subtext != null) "On hold · $subtext" else "On hold")
-        } else if (subtext != null) {
-            builder.setContentText(subtext)
-        }
+        val hold = context.getString(R.string.notif_on_hold).takeIf { call.holding }
+        val emergency = context.getString(R.string.notif_emergency).takeIf { call.emergency }
+        val count = context.getString(R.string.notif_calls, call.callCount).takeIf { call.callCount > 1 }
+        val text = listOfNotNull(emergency, hold, count).joinToString(" · ")
+        if (text.isNotEmpty()) builder.setContentText(text)
+        LiveCall.apply(
+            builder,
+            title = call.title,
+            text = text.ifEmpty { context.getString(R.string.notif_ongoing_call) },
+            face = face,
+            connectedMs = if (call.holding) 0L else call.connectTimeMs,
+        )
         return builder.build()
     }
 }
