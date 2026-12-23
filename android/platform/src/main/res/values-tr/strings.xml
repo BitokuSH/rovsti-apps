@@ -46,6 +46,7 @@
     <string name="trip_paused_title">Stops yolculuğunuzu duraklattı</string>
     <string name="trip_paused_text">İzlemeyi sürdürmek için dokunun.</string>
     <string name="trip_chip_minutes">%1$d dk</string>
+    <string name="trip_chip_waiting">-- dk</string>
     <string name="trip_chip_arrived">İnin</string>
     <string name="trip_stop">Durdur</string>
     <string name="trip_ring_title">Uyanın</string>
@@ -87,6 +88,7 @@
     <string name="notif_open_message">Mesajı açın</string>
     <string name="notif_incoming_call">Gelen arama</string>
     <string name="notif_ongoing_call">Devam eden arama</string>
+    <string name="notif_chip_minutes">%1$d dk</string>
     <string name="notif_on_hold">Beklemede</string>
     <string name="notif_calls">%1$d arama</string>
     <string name="notif_decline">Reddet</string>

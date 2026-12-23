@@ -46,6 +46,8 @@
     <uses-permission android:name="dev.rosty.permission.WA_LINK" />
 
     <queries>
+        <!-- HyperOS: may this app fill the island (LiveUpdate). -->
+        <provider android:authorities="miui.statusbar.notification.public" />
         <!-- The link providers of the sibling Rosty apps (package visibility). -->
         <provider android:authorities="dev.rosty.messages.walink" />
         <provider android:authorities="dev.rosty.phone.walink" />

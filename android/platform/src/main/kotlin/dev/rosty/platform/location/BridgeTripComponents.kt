@@ -457,13 +457,17 @@ class TripService : Service() {
                 title = trip.title,
                 text = trip.text,
                 face = NotificationIcon.large(this, NotificationKind.TRIP) ?: small,
-                short = progress?.let(::shortText),
+                // The trip is named "A – B": where it goes is what matters.
+                label = LiveUpdate.shortName(trip.title.substringAfterLast(" – ")),
+                short = shortText(progress),
                 business = "trip",
             ).build()
     }
 
     /** The few characters of the island: the minutes left, else the way left, else that it is time to get off. */
-    private fun shortText(progress: TripProgress): String {
+    private fun shortText(progress: TripProgress?): String {
+        // As wide as the minutes that follow, so the island does not change its size at the first fix.
+        if (progress == null) return getString(R.string.trip_chip_waiting)
         val minutes = progress.etaMin
         return when {
             progress.arrived -> getString(R.string.trip_chip_arrived)

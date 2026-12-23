@@ -12,6 +12,7 @@ import dev.rosty.bridge.TripService
 import dev.rosty.platform.PlatformPrefs
 import org.json.JSONException
 import org.json.JSONObject
+import kotlin.math.ceil
 
 /** Shortest and longest interval the service asks the location provider for. */
 internal const val TRIP_MIN_INTERVAL_MS = 1_000L
@@ -136,6 +137,13 @@ data class TripProgress(
                 else -> ((1.0 - leftM / fromM) * FULL).toInt().coerceIn(0, FULL)
             }
 
+    /**
+     * The minutes left at [left] metres, from the last known ones: a bus that waits has no speed, and the island must
+     * not jump between minutes and kilometres at every stop.
+     */
+    private fun etaAt(left: Double): Int? =
+        etaMin?.let { if (leftM <= 0.0) it else ceil(it * left / leftM).toInt().coerceAtLeast(1) }
+
     fun toJson(): JSONObject =
         JSONObject()
             .put("left_m", leftM)
@@ -161,7 +169,7 @@ data class TripProgress(
             return TripProgress(
                 leftM = left,
                 fromM = maxOf(left, before?.fromM ?: 0.0),
-                etaMin = answer.etaMin,
+                etaMin = answer.etaMin ?: before?.etaAt(left),
                 arrived = answer.state == "Arrived",
             )
         }

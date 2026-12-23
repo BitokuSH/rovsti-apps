@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,25 +55,41 @@ class LiveUpdateTest {
         assertEquals(5_000L, timer.getLong("timerWhen"))
     }
 
-    @Test fun beforeTheCallConnectsTheIslandShowsWordsAndStaysUnderTheSizeLimit() {
-        val text = LiveUpdate.islandParam("ş".repeat(500), "Ongoing call", connectedMs = 0)
+    @Test fun beforeTheCallConnectsTheIslandHoldsTheClocksPlaceAndStaysUnderTheSizeLimit() {
+        val text = LiveUpdate.islandParam("ş".repeat(500), "Ongoing call", "Ş", connectedMs = 0)
         val big =
             JSONObject(text)
                 .getJSONObject("param_v2")
                 .getJSONObject("param_island")
                 .getJSONObject("bigIslandArea")
-        assertFalse(big.has("sameWidthDigitInfo"))
-        assertEquals("Ongoing call", big.getJSONObject("textInfo").getString("title"))
+        assertEquals("as wide as the clock", "00:00", big.getJSONObject("sameWidthDigitInfo").getString("digit"))
         assertTrue("the system drops more than 3072 bytes", text.toByteArray().size < 3072)
     }
 
     @Test fun aTripShowsTheMinutesLeftAcrossTheCamera() {
-        val text = LiveUpdate.islandParam("Home", "7.9 km away", 0, short = "14 min", business = "trip")
+        val text = LiveUpdate.islandParam("Home", "7.9 km away", "Home", short = "14 min", business = "trip")
         val body = JSONObject(text).getJSONObject("param_v2")
         assertEquals("trip", body.getString("business"))
         val big = body.getJSONObject("param_island").getJSONObject("bigIslandArea")
         assertEquals("14 min", big.getJSONObject("textInfo").getString("title"))
         assertEquals("7.9 km away", body.getJSONObject("baseInfo").getString("content"))
+    }
+
+    @Test fun namesAreCutToWhatFitsBesideTheCamera() {
+        assertEquals("Ayşe", LiveUpdate.shortName(" Ayşe "))
+        assertEquals("Ahmet Y.", LiveUpdate.shortName("Ahmet Can Yılmaz"))
+        assertEquals("Mehmetcan", LiveUpdate.shortName("Mehmetcan Öztürk"))
+        assertEquals("Abdurrah…", LiveUpdate.shortName("Abdurrahman Kaya"))
+        assertEquals("…22 33", LiveUpdate.shortName("+90 555 111 22 33"))
+        assertEquals("Kadıköy", LiveUpdate.shortName("Kadıköy İskelesi"))
+    }
+
+    @Test fun theMinutesChangeAtFullMinutesOfTheCall() {
+        assertEquals("not connected yet", 0L, LiveUpdate.minutesOf(0, 999_999))
+        assertEquals(0L, LiveUpdate.minutesOf(1_000, 60_999))
+        assertEquals(1L, LiveUpdate.minutesOf(1_000, 61_000))
+        assertEquals(1L, LiveUpdate.untilNextMinute(1_000, 60_999))
+        assertEquals(60_000L, LiveUpdate.untilNextMinute(1_000, 61_000))
     }
 
     @Test fun aPersonWithoutAPhotoGetsTheirInitialsAndANumberASilhouette() {

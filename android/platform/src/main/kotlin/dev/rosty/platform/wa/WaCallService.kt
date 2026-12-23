@@ -63,12 +63,21 @@ class WaCallService : Service() {
 
     override fun onDestroy() {
         if (running === this) running = null
+        ticker.removeCallbacks(tick)
         super.onDestroy()
     }
+
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = Runnable { ongoing?.let(::showForeground) }
 
     /** `startForeground` with the notification for [call]; false when the system refuses. */
     private fun showForeground(call: WaOngoingCall?): Boolean =
         try {
+            // Where the system draws no running clock, the minutes on the island are posted again as they change.
+            ticker.removeCallbacks(tick)
+            if (call != null && call.connectedMs > 0 && LiveUpdate.callMinutes(call.connectedMs) != null) {
+                ticker.postDelayed(tick, LiveUpdate.untilNextMinute(call.connectedMs))
+            }
             val notification = notification(this, call, faces[call?.callId])
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(ID, notification, typesFor(Build.VERSION.SDK_INT, isDialer(this)))
@@ -188,6 +197,10 @@ class WaCallService : Service() {
                     text = context.getString(R.string.wa_call_ongoing),
                     face = face ?: PersonIcon.of(""),
                     connectedMs = call.connectedMs,
+                    short =
+                        LiveUpdate.callMinutes(call.connectedMs)?.let {
+                            context.getString(R.string.notif_chip_minutes, it)
+                        },
                 )
             }
             return builder.build()

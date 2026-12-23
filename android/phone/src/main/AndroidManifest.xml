@@ -76,6 +76,8 @@
         <intent>
             <action android:name="android.telecom.action.SHOW_CALL_SETTINGS" />
         </intent>
+        <!-- HyperOS: may this app fill the island (LiveUpdate). -->
+        <provider android:authorities="miui.statusbar.notification.public" />
         <!-- WA-R2: the link providers of the sibling Rosty apps (package visibility). -->
         <provider android:authorities="dev.rosty.messages.walink" />
         <provider android:authorities="dev.rosty.contacts.walink" />

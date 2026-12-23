@@ -47,6 +47,7 @@
     <string name="trip_paused_title">Stops paused your trip</string>
     <string name="trip_paused_text">Tap to resume tracking.</string>
     <string name="trip_chip_minutes">%1$d min</string>
+    <string name="trip_chip_waiting">-- min</string>
     <string name="trip_chip_arrived">Get off</string>
     <string name="trip_stop">Stop</string>
     <!-- trip_ring_*, not alarm_*: an app string of the same name replaces a library's, and Stops has its own
@@ -90,6 +91,7 @@
     <string name="notif_open_message">Open the message</string>
     <string name="notif_incoming_call">Incoming call</string>
     <string name="notif_ongoing_call">Ongoing call</string>
+    <string name="notif_chip_minutes">%1$d min</string>
     <string name="notif_on_hold">On hold</string>
     <string name="notif_calls">%1$d calls</string>
     <string name="notif_decline">Decline</string>

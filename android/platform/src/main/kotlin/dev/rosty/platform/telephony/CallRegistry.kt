@@ -39,6 +39,7 @@ import dev.rosty.platform.calllog.PrefsPrefixStore
 import dev.rosty.platform.calllog.covers
 import dev.rosty.platform.identity.CallerLookup
 import dev.rosty.platform.identity.PhoneNumbers
+import dev.rosty.platform.notify.LiveUpdate
 import dev.rosty.platform.notify.NotifyPhotos
 import dev.rosty.platform.system.Haptics
 import dev.rosty.platform.system.SettingsMirror
@@ -1513,11 +1514,13 @@ object CallRegistry : CallsApi {
                 foregroundStarted = false
             }
             ongoingKey = null
+            main.removeCallbacks(ongoingTick)
             return
         }
         val photo = entries[call.callId]?.photo
         // The photo is found after the call started: it re-posts the notification too.
-        val key = "${call.key}|${photo != null}"
+        val key = "${call.key}|${photo != null}|${LiveUpdate.callMinutes(call.connectTimeMs)}"
+        tickOngoing(call)
         if (key == ongoingKey) return
         ongoingKey = key
         try {
@@ -1540,6 +1543,18 @@ object CallRegistry : CallsApi {
             RostyLog.w("call", "ongoing-call notification failed", e)
             ongoingKey = null
         }
+    }
+
+    /** The call [ongoingTick] posts again. */
+    private var tickedCall: OngoingCall? = null
+    private val ongoingTick = Runnable { tickedCall?.takeIf { foregroundStarted }?.let(::syncOngoing) }
+
+    /** Where the system draws no running clock, the notification is posted again at every full minute of the call. */
+    private fun tickOngoing(call: OngoingCall) {
+        main.removeCallbacks(ongoingTick)
+        tickedCall = call
+        if (call.connectTimeMs <= 0 || LiveUpdate.callMinutes(call.connectTimeMs) == null) return
+        main.postDelayed(ongoingTick, LiveUpdate.untilNextMinute(call.connectTimeMs))
     }
 
     /** Lock-state receivers exist only while a call does (AD-3). */

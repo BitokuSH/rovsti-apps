@@ -55,8 +55,9 @@ level the system allows. The sound fallback chain and the vibration run regardle
 
 `LiveUpdate` (`:platform`) puts an ongoing call (Phone) and a running trip (Stops) in the island.
 
-- Android 16 and up (HyperOS 4 is Android 17): the standard Live Update. The notification asks to be promoted, the
-  manifest holds `POST_PROMOTED_NOTIFICATIONS`, and the person can switch it off per app.
-- Older systems with an island (`persist.sys.feature.island`): Xiaomi's own `miui.focus.param`. Xiaomi grants it per
-  app, which Rosty has not asked for, so expect an ordinary notification there.
-- Not verified on a device yet.
+- Seen on HyperOS 4: a standard Live Update lands in the island as an icon on the left and one text on the right (the
+  short text, else the whole title). It does not draw a call's running clock, so Phone re-posts the minutes.
+- What stands on the left can only be said with Xiaomi's own `miui.focus.param` (template 6, "phone / timer": face and
+  name, clock). It goes along when `canShowFocus` says the app may use it; Xiaomi may still refuse an app without its
+  approval. The Logs page (tag `live`) shows the answer.
+- The island keeps its widest size for a while: keep every text short and about equally wide, from the first post.

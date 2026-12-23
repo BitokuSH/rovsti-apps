@@ -286,7 +286,10 @@ object CallNotifications {
             title = call.title,
             text = text.ifEmpty { context.getString(R.string.notif_ongoing_call) },
             face = face,
-            connectedMs = if (call.holding) 0L else call.connectTimeMs,
+            // The clock keeps running on hold: swapping it for words would make the island jump.
+            connectedMs = call.connectTimeMs,
+            short =
+                LiveUpdate.callMinutes(call.connectTimeMs)?.let { context.getString(R.string.notif_chip_minutes, it) },
         )
         return builder.build()
     }

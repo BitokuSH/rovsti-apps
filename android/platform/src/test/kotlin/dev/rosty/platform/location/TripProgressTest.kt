@@ -22,6 +22,14 @@ class TripProgressTest {
         assertEquals("a fix without a distance changes nothing", half, TripProgress.after(half, answer(null)))
     }
 
+    @Test fun aWaitingBusKeepsItsMinutes() {
+        val moving = TripProgress.after(null, answer(8_000.0, eta = 16))
+        val stopped = TripProgress.after(moving, answer(8_000.0))!!
+        assertEquals("no speed, the same minutes", 16, stopped.etaMin)
+        assertEquals("closer without a speed", 8, TripProgress.after(stopped, answer(4_000.0))!!.etaMin)
+        assertNull("never known", TripProgress.after(null, answer(8_000.0))!!.etaMin)
+    }
+
     @Test fun drivingAwayFirstMovesTheStartAndArrivingFillsTheBar() {
         val start = TripProgress.after(null, answer(5_000.0))
         val away = TripProgress.after(start, answer(10_000.0))!!
