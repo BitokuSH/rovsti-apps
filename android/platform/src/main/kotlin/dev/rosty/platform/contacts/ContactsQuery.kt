@@ -3,10 +3,12 @@ package dev.rosty.platform.contacts
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
+import dev.rosty.core.log.RostyLog
 import dev.rosty.core.model.search.WireContact
 import dev.rosty.core.model.search.WireNumber
 import dev.rosty.platform.identity.CallerIdentity
@@ -156,36 +158,37 @@ object ContactsQuery {
                 if (starredOnly) append(" AND ${Phone.STARRED} = 1")
             }
         val out = ArrayList<PhoneRow>()
-        context.contentResolver
-            .query(
+        val cursor =
+            context.contentResolver.query(
                 Phone.CONTENT_URI,
                 PROJECTION,
                 selection,
                 null,
                 "${Phone.DISPLAY_NAME_PRIMARY} COLLATE LOCALIZED ASC, ${Phone.CONTACT_ID} ASC",
-            )?.use { c ->
-                while (c.moveToNext()) {
-                    val number = c.getString(2) ?: continue
-                    val label = PhoneTypeLabel.of(context, c.getInt(3), c.getString(4))
-                    out.add(
-                        PhoneRow(
-                            contactId = c.getLong(0),
-                            displayName = c.getString(1).orEmpty(),
-                            number = number,
-                            label = label,
-                            superPrimary = c.getInt(5) != 0,
-                            starred = c.getInt(6) != 0,
-                            photoUri = c.getString(7),
-                            lookupKey = c.getString(8),
-                            displayNameAlt = c.getString(9),
-                            sortKey = c.getString(10),
-                            sortKeyAlt = c.getString(11),
-                            normalized = c.getString(12)?.takeIf { it.startsWith("+") },
-                            updatedMs = if (c.isNull(13)) 0 else c.getLong(13),
-                        ),
-                    )
-                }
+            ) ?: throw IllegalStateException("the contacts provider answered no cursor")
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                val number = c.getString(2) ?: continue
+                val label = PhoneTypeLabel.of(context, c.getInt(3), c.getString(4))
+                out.add(
+                    PhoneRow(
+                        contactId = c.getLong(0),
+                        displayName = c.getString(1).orEmpty(),
+                        number = number,
+                        label = label,
+                        superPrimary = c.getInt(5) != 0,
+                        starred = c.getInt(6) != 0,
+                        photoUri = c.getString(7),
+                        lookupKey = c.getString(8),
+                        displayNameAlt = c.getString(9),
+                        sortKey = c.getString(10),
+                        sortKeyAlt = c.getString(11),
+                        normalized = c.getString(12)?.takeIf { it.startsWith("+") },
+                        updatedMs = if (c.isNull(13)) 0 else c.getLong(13),
+                    ),
+                )
             }
+        }
         return out
     }
 
@@ -296,45 +299,62 @@ object ContactsQuery {
         val e164 = PhoneNumbers.e164(number, region)
         val query = e164 ?: PhoneNumbers.withoutExtension(number).trim()
         if (query.isEmpty()) return null
-        return try {
-            val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(query))
-            val rows = ArrayList<LookupRow>()
-            context.contentResolver
-                .query(uri, LOOKUP_PROJECTION, null, null, null)
-                ?.use { c ->
-                    while (c.moveToNext()) {
-                        val stored = c.getString(7).orEmpty()
-                        // PhoneLookup matches short numbers loosely; a short code must be stored as it was asked.
-                        val short = e164 == null && digitsOf(query).length < SHORT_DIGITS
-                        if (short && digitsOf(stored) != digitsOf(query)) continue
-                        rows +=
-                            LookupRow(
-                                id = c.getLong(0),
-                                name = c.getString(1).orEmpty(),
-                                alt = c.getString(2)?.takeIf { it.isNotEmpty() },
-                                starred = c.getInt(3) != 0,
-                                updatedMs = if (c.isNull(4)) 0 else c.getLong(4),
-                                lookupKey = c.getString(5),
-                                photoUri = c.getString(6),
-                            )
-                    }
-                }
-            best(rows)?.let { row ->
-                Found(
-                    CallerIdentity(
-                        contactId = row.id,
-                        lookupKey = row.lookupKey,
-                        name = row.name,
-                        photoUri = row.photoUri,
-                        starred = row.starred,
-                    ),
-                    row.alt,
-                )
+        // A provider that is starting or was just killed fails or answers no cursor. That is not "nobody": a saved caller
+        // would ring as a bare number. So it is asked again, briefly; never on the main thread.
+        repeat(LOOKUP_TRIES) { attempt ->
+            if (attempt > 0) SystemClock.sleep(LOOKUP_PAUSE_MS * attempt)
+            try {
+                return lookupOnce(context, query, short = e164 == null && digitsOf(query).length < SHORT_DIGITS)
+            } catch (_: SecurityException) {
+                return null
+            } catch (e: RuntimeException) {
+                RostyLog.w("contacts", "caller lookup failed, try ${attempt + 1}", e)
             }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: RuntimeException) {
-            null
+        }
+        return null
+    }
+
+    private const val LOOKUP_TRIES = 4
+    private const val LOOKUP_PAUSE_MS = 150L
+
+    private fun lookupOnce(
+        context: Context,
+        query: String,
+        short: Boolean,
+    ): Found? {
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(query))
+        val rows = ArrayList<LookupRow>()
+        val cursor =
+            context.contentResolver.query(uri, LOOKUP_PROJECTION, null, null, null)
+                ?: throw IllegalStateException("the contacts provider answered no cursor")
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                val stored = c.getString(7).orEmpty()
+                // PhoneLookup matches short numbers loosely; a short code must be stored as it was asked.
+                if (short && digitsOf(stored) != digitsOf(query)) continue
+                rows +=
+                    LookupRow(
+                        id = c.getLong(0),
+                        name = c.getString(1).orEmpty(),
+                        alt = c.getString(2)?.takeIf { it.isNotEmpty() },
+                        starred = c.getInt(3) != 0,
+                        updatedMs = if (c.isNull(4)) 0 else c.getLong(4),
+                        lookupKey = c.getString(5),
+                        photoUri = c.getString(6),
+                    )
+            }
+        }
+        return best(rows)?.let { row ->
+            Found(
+                CallerIdentity(
+                    contactId = row.id,
+                    lookupKey = row.lookupKey,
+                    name = row.name,
+                    photoUri = row.photoUri,
+                    starred = row.starred,
+                ),
+                row.alt,
+            )
         }
     }
 

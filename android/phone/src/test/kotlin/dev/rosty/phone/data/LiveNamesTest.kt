@@ -16,19 +16,24 @@ import dev.rosty.phone.HostRust
 import dev.rosty.phone.wa.dialPeer
 import dev.rosty.platform.calllog.FakeCallLogRepository
 import dev.rosty.platform.contacts.FakeContactsRepository
+import dev.rosty.platform.identity.CallerIdentity
 import dev.rosty.platform.identity.CallerIds
 import dev.rosty.platform.identity.DeviceContactsSource
+import dev.rosty.platform.identity.IdentitySource
 import dev.rosty.platform.system.permissions.PermissionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Recents, favorites, statistics and the WhatsApp calls name a number by the current contacts (F28, F29), through the
@@ -218,4 +223,100 @@ class LiveNamesTest {
                     ?.title == "Ayşe Kaya"
             }
         }
+
+    @Test fun aStrangerWithAWhatsAppNameIsNamedByItAndIsStillNoContact() =
+        runBlocking {
+            ready()
+            val wa =
+                object : IdentitySource {
+                    override val revision = MutableStateFlow(1L)
+                    override val ready = true
+
+                    override suspend fun lookup(numbers: List<String>) =
+                        numbers.associateWith { CallerIdentity(waPushName = "Can WA") }
+                }
+            val both =
+                CallerIds(listOf(DeviceContactsSource(people, e164 = { null }, homeCc = { "90" }), wa))
+            val named =
+                both.liveEntries(
+                    listOf(
+                        logEntry(1, "05321234567", CallLogKind.Missed, ago = 5),
+                        logEntry(2, "+905550001122", CallLogKind.Incoming, ago = 9),
+                    ),
+                )
+            assertEquals(listOf("Ayşe", "Can WA"), named.map { it.cachedName })
+            assertEquals(listOf(1L, null), named.map { it.contactId })
+        }
+
+    /** The reported bug: a cold start drew the numbers and turned them into names a moment later. */
+    @Test fun aColdStartNeverDrawsTheNumberOfASavedContact() =
+        runBlocking {
+            val permission = MutableStateFlow<PermissionState>(PermissionState.NeverAsked)
+            val late =
+                PeopleIndex(
+                    contacts = repo,
+                    permission = permission,
+                    search = NativeSearchOps(host.core),
+                    ops = NativePhoneOps(host.core),
+                    scope = scope,
+                )
+            val lateIds = CallerIds(listOf(DeviceContactsSource(late, e164 = { null }, homeCc = { "90" })))
+            val kept = Kept()
+            val log = listOf(logEntry(1, "05321234567", CallLogKind.Missed, ago = 5))
+
+            fun start(
+                who: CallerIds,
+                changed: MutableStateFlow<Long>? = null,
+            ) = RecentsRepository(
+                callLog = FakeCallLogRepository(log),
+                ops = NativePhoneOps(host.core),
+                scope = scope,
+                locale = { LocaleTime(0, TimeFormat(hour12 = false, dateOrder = DateOrder.DayMonthYear)) },
+                clock = { T0 + 60_000 },
+                windowMs = 12,
+                ids = who,
+                idsChanged = changed ?: late.revision,
+                memory = kept,
+            )
+            val first = start(lateIds)
+            val drawn = CopyOnWriteArrayList<String>()
+            scope.launch {
+                first.model.collect { m -> m.views.firstOrNull()?.let { drawn += it.title } }
+            }
+            first.start()
+            delay(150)
+            assertEquals("waits for the contacts", emptyList<String>(), drawn.toList())
+            permission.value = PermissionState.Granted
+            eventually("named") { drawn.isNotEmpty() }
+            assertEquals("Ayşe", drawn.first())
+            eventually("kept for the next start") { kept.names["05321234567"] == "Ayşe" }
+
+            // The next cold start, with contacts that never load: the name is there at once.
+            val never =
+                object : IdentitySource {
+                    override val revision = MutableStateFlow(0L)
+                    override val ready = false
+
+                    override suspend fun lookup(numbers: List<String>) = emptyMap<String, CallerIdentity>()
+                }
+            val second = start(CallerIds(listOf(never)), MutableStateFlow(0L))
+            second.start()
+            eventually("drawn from memory") { second.model.value.ready }
+            assertEquals(
+                "Ayşe",
+                second.model.value.views
+                    .single()
+                    .title,
+            )
+        }
+
+    private class Kept : NameMemory {
+        @Volatile var names: Map<String, String> = emptyMap()
+
+        override fun load() = names
+
+        override fun save(names: Map<String, String>) {
+            this.names = names
+        }
+    }
 }

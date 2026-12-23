@@ -35,6 +35,14 @@ object PhoneNumbers {
         )
     }
 
+    /** Whether the SIM's country is known, so that [homeRegion] is not a guess. */
+    fun simReady(context: Context): Boolean =
+        try {
+            !context.getSystemService(TelephonyManager::class.java)?.simCountryIso.isNullOrBlank()
+        } catch (_: RuntimeException) {
+            false
+        }
+
     /** Pure: the first of [sim], [network] and [locale] that is a two-letter region, else [FALLBACK_REGION]. */
     fun regionOf(
         sim: String?,

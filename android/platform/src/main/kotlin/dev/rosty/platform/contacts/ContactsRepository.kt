@@ -2,6 +2,7 @@ package dev.rosty.platform.contacts
 
 import android.content.Context
 import android.provider.ContactsContract
+import dev.rosty.core.log.RostyLog
 import dev.rosty.core.model.contacts.Account
 import dev.rosty.core.model.contacts.ContactDraft
 import dev.rosty.core.model.contacts.ContactOptions
@@ -15,6 +16,7 @@ import dev.rosty.platform.ProviderChanges
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
@@ -109,6 +111,8 @@ interface ContactsRepository {
  * [ContactsRepository] on the contacts provider. Reads re-query on a `ContactsContract` change: the change flow is
  * conflated and debounced by [CHANGE_DEBOUNCE_MS] (a burst of notifications, which one provider write sends several
  * of, is one re-query), a newer change cancels a query still running (`mapLatest`), and the query runs on [io]. A read the app may not make (no `READ_CONTACTS`) is an empty list.
+ * A read the provider FAILS (it is starting, it died, it answered no cursor) is not: "no contacts" would name every caller
+ * by the number until somebody edits a contact. It is asked again, with growing pauses, and nothing is emitted meanwhile.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class AndroidContactsRepository(
@@ -118,6 +122,12 @@ class AndroidContactsRepository(
     companion object {
         /** Quiet time after the last change notification before the reads query again. */
         const val CHANGE_DEBOUNCE_MS = 50L
+
+        private const val RETRY_FIRST_MS = 200L
+        private const val RETRY_MOST_MS = 5_000L
+
+        /** After this many failures (about half a minute) the answer is empty until the provider reports a change. */
+        internal const val RETRIES = 10
     }
 
     private fun <T> live(
@@ -129,13 +139,27 @@ class AndroidContactsRepository(
             .debounce(CHANGE_DEBOUNCE_MS)
             .onStart { emit(Unit) }
             .conflate()
-            .mapLatest {
-                try {
-                    query()
-                } catch (_: SecurityException) {
-                    empty
-                }
-            }.flowOn(io)
+            .mapLatest { persistently(empty, query) }
+            .flowOn(io)
+
+    private suspend fun <T> persistently(
+        empty: T,
+        query: () -> T,
+    ): T {
+        var pause = RETRY_FIRST_MS
+        repeat(RETRIES) {
+            try {
+                return query()
+            } catch (_: SecurityException) {
+                return empty
+            } catch (e: RuntimeException) {
+                RostyLog.w("contacts", "the contacts could not be read, asking again in $pause ms", e)
+            }
+            delay(pause)
+            pause = (pause * 2).coerceAtMost(RETRY_MOST_MS)
+        }
+        return empty
+    }
 
     private suspend fun <T> write(block: () -> ContactResult<T>): ContactResult<T> = withContext(io) { guarded(block) }
 

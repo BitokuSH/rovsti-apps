@@ -84,12 +84,22 @@ class LiveUpdateTest {
         assertEquals("Kadıköy", LiveUpdate.shortName("Kadıköy İskelesi"))
     }
 
-    @Test fun theMinutesChangeAtFullMinutesOfTheCall() {
-        assertEquals("not connected yet", 0L, LiveUpdate.minutesOf(0, 999_999))
-        assertEquals(0L, LiveUpdate.minutesOf(1_000, 60_999))
-        assertEquals(1L, LiveUpdate.minutesOf(1_000, 61_000))
-        assertEquals(1L, LiveUpdate.untilNextMinute(1_000, 60_999))
-        assertEquals(60_000L, LiveUpdate.untilNextMinute(1_000, 61_000))
+    @Test fun theClockOfTheIslandRunsInSecondsAndKeepsItsWidth() {
+        assertEquals("not connected yet", "0:00", LiveUpdate.clockOf(0, 999_999))
+        assertEquals("0:59", LiveUpdate.clockOf(1_000, 60_999))
+        assertEquals("3:07", LiveUpdate.clockOf(1_000, 188_000))
+        assertEquals("1:02:03", LiveUpdate.clockOf(1_000, 3_724_000))
+        assertEquals(1L, LiveUpdate.untilNextSecond(1_000, 1_999))
+        assertEquals(1_000L, LiveUpdate.untilNextSecond(1_000, 2_000))
+    }
+
+    @Test fun theNameIsDrawnAsWideAsItIsForTheIconSlot() {
+        val short = LiveUpdate.drawName("Ada")
+        val long = LiveUpdate.drawName("Ahmet Y.")
+        assertEquals(short.height, long.height)
+        assertTrue("a longer name is a wider picture", long.width > short.width)
+        assertTrue("wider than an icon", long.width > long.height * 2)
+        assertEquals("letters on nothing", Color.TRANSPARENT, short.getPixel(short.width - 1, 0))
     }
 
     @Test fun aPersonWithoutAPhotoGetsTheirInitialsAndANumberASilhouette() {

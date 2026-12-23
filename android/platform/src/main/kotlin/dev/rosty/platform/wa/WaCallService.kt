@@ -68,16 +68,23 @@ class WaCallService : Service() {
     }
 
     private val ticker = Handler(Looper.getMainLooper())
-    private val tick = Runnable { ongoing?.let(::showForeground) }
+    private val tick =
+        Runnable {
+            val call = ongoing ?: return@Runnable
+            if (LiveUpdate.isIslandSeen(this)) showForeground(call) else scheduleTick(call)
+        }
+
+    /** Where the system draws no running clock, the island's is posted again every second it is seen. */
+    private fun scheduleTick(call: WaOngoingCall?) {
+        ticker.removeCallbacks(tick)
+        if (call == null || call.connectedMs <= 0 || LiveUpdate.clock(call.connectedMs) == null) return
+        ticker.postDelayed(tick, LiveUpdate.untilNextSecond(call.connectedMs))
+    }
 
     /** `startForeground` with the notification for [call]; false when the system refuses. */
     private fun showForeground(call: WaOngoingCall?): Boolean =
         try {
-            // Where the system draws no running clock, the minutes on the island are posted again as they change.
-            ticker.removeCallbacks(tick)
-            if (call != null && call.connectedMs > 0 && LiveUpdate.callMinutes(call.connectedMs) != null) {
-                ticker.postDelayed(tick, LiveUpdate.untilNextMinute(call.connectedMs))
-            }
+            scheduleTick(call)
             val notification = notification(this, call, faces[call?.callId])
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(ID, notification, typesFor(Build.VERSION.SDK_INT, isDialer(this)))
@@ -190,6 +197,7 @@ class WaCallService : Service() {
                         .setImportant(true)
                         .build()
                 builder.setStyle(Notification.CallStyle.forOngoingCall(person, hangUp))
+                title?.let(LiveUpdate::nameIcon)?.let(builder::setSmallIcon)
                 LiveUpdate.apply(
                     context,
                     builder,
@@ -197,10 +205,7 @@ class WaCallService : Service() {
                     text = context.getString(R.string.wa_call_ongoing),
                     face = face ?: PersonIcon.of(""),
                     connectedMs = call.connectedMs,
-                    short =
-                        LiveUpdate.callMinutes(call.connectedMs)?.let {
-                            context.getString(R.string.notif_chip_minutes, it)
-                        },
+                    short = LiveUpdate.clock(call.connectedMs),
                 )
             }
             return builder.build()

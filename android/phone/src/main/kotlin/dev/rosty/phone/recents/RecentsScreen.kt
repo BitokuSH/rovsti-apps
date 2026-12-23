@@ -688,7 +688,7 @@ fun recentsMenu(
         MenuItem.Separator,
     ).let { base ->
         var list = base
-        if (!row.named && call) {
+        if (!row.saved && call) {
             list =
                 list.add(
                     MenuItem.Action(strings.addContact, RostyIcons.PersonAdd) {

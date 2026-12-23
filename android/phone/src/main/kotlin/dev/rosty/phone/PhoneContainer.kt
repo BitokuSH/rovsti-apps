@@ -52,6 +52,7 @@ import dev.rosty.phone.data.BlockRepo
 import dev.rosty.phone.data.CallLauncher
 import dev.rosty.phone.data.CallPlacer
 import dev.rosty.phone.data.DeviceLocaleTime
+import dev.rosty.phone.data.FileNameMemory
 import dev.rosty.phone.data.NumberDisplay
 import dev.rosty.phone.data.People
 import dev.rosty.phone.data.PeopleIndex
@@ -354,7 +355,13 @@ open class PhoneContainer(
     val people: PeopleIndex by lazy { createPeople() }
 
     /** The home region (SIM, network, locale, else TR) that national numbers are normalized in. */
-    val homeRegion: String by lazy { PhoneNumbers.homeRegion(context) }
+    val homeRegion: String
+        get() =
+            simRegion
+                ?: PhoneNumbers.homeRegion(context).also { if (PhoneNumbers.simReady(context)) simRegion = it }
+
+    /** Kept only once the SIM has said it: a process started at boot, before the SIM, would guess from the language. */
+    @Volatile private var simRegion: String? = null
 
     /** The full-size WhatsApp picture the photo viewer swaps in (S12); a small cache folder, never the people cache. */
     val waFullPictures: WaFullPictures by lazy {
@@ -365,8 +372,8 @@ open class PhoneContainer(
 
     /** The people cache in memory (X.1d): names and WhatsApp pictures by number, read without blocking by every surface. */
     val peopleIndex: dev.rosty.people.PeopleIndex by lazy {
-        dev.rosty.people.PeopleIndex
-            .forRegion(homeRegion)
+        dev.rosty.people
+            .PeopleIndex { PhoneNumbers.e164(it, homeRegion) }
     }
 
     /** Own photo, else the WhatsApp picture, else initials: the one place a Phone avatar is decided. */
@@ -484,7 +491,15 @@ open class PhoneContainer(
         if (kindBlocking(number) != NumberKind.Normal) return null
         val who =
             if (ids.ready) {
-                runBlocking { ids.resolve(number) }
+                val known = runBlocking { ids.resolve(number) }
+                // Not in the index: Android's own lookup has the last word, as in every other dialer. It also finds what
+                // the index cannot (a contact added a moment ago, a number stored in an unusual form).
+                if (known?.isContact == true) {
+                    known
+                } else {
+                    val contact = ContactsQuery.identity(context, number, homeRegion)
+                    if (contact != null && known != null) contact.orElse(known) else contact ?: known
+                }
             } else {
                 // Cold process: Android's PhoneLookup for the contact, then the WhatsApp names already in memory.
                 val contact = ContactsQuery.identity(context, number, homeRegion)
@@ -1068,6 +1083,8 @@ open class PhoneContainer(
             idsChanged = callerIdsChanged,
             // Re-reads the log when READ_CALL_LOG is granted while the process runs (first launch after install).
             callLogGranted = permissions.state(PermissionGroup.CALL_LOG).map { it == PermissionState.Granted },
+            memory = FileNameMemory(File(context.noBackupFilesDir, RECENT_NAMES)),
+            contactsHeld = { permissions.state(PermissionGroup.CONTACTS).value == PermissionState.Granted },
             locale = { DeviceLocaleTime.now(context, clock()) },
             lastSeenMs = { store.prefs.value.ui.missedSeenMs },
         ).also { it.start() }
@@ -1099,6 +1116,9 @@ private const val WA_IDENTITY_WAIT_MS = 1_500L
 
 /** How many recent calls the people sync reads numbers from. */
 private const val PEOPLE_RECENT_CALLS = 300
+
+/** The contact names of the last Recents list, for the first frames of a cold start. */
+private const val RECENT_NAMES = "recent-names.json"
 
 /** The WhatsApp names file of builds before the vault, deleted. */
 private const val LEGACY_LIVE_NAMES = "wa-live-names.json"

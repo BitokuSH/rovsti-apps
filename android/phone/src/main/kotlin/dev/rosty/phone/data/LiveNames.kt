@@ -9,13 +9,24 @@ import dev.rosty.platform.identity.CallerIds
 /**
  * Names at display time (F29): the call log caches the name a dialer saw at call time, and nothing refreshes it while
  * Rosty is the default dialer, so the cache is stale or empty for most rows. Every row is matched to the current
- * contacts through [CallerIds]; the cached name is kept only for a number no contact owns. Before the resolver can
- * answer (no contacts permission, contacts still loading) the entries stay as the log wrote them.
+ * contacts through [CallerIds]; a number no contact owns keeps the cached name, else gets the WhatsApp name. Before the
+ * resolver can answer (contacts still loading) the names of the last run ([remembered], by raw number) stand in; without
+ * them the entries stay as the log wrote them.
  */
-suspend fun CallerIds.liveEntries(entries: List<CallLogEntry>): List<CallLogEntry> {
+suspend fun CallerIds.liveEntries(
+    entries: List<CallLogEntry>,
+    remembered: Map<String, String> = emptyMap(),
+): List<CallLogEntry> {
     if (entries.isEmpty()) return entries
     learnKinds(entries.map { it.numberRaw }.distinct())
-    if (!ready) return entries.map { e -> if (kindOf(e.numberRaw) == NumberKind.Normal) e else e.shownAsDialled() }
+    if (!ready) {
+        return entries.map { e ->
+            when {
+                kindOf(e.numberRaw) != NumberKind.Normal -> e.shownAsDialled()
+                else -> remembered[e.numberRaw.trim()]?.ifEmpty { null }?.let { e.copy(cachedName = it) } ?: e
+            }
+        }
+    }
     val found = resolve(entries.map { it.numberRaw })
     return entries.map { e ->
         val who = found[e.numberRaw.trim()]
@@ -26,9 +37,7 @@ suspend fun CallerIds.liveEntries(entries: List<CallLogEntry>): List<CallLogEntr
             who?.contactId != null -> e.copy(cachedName = who.name ?: e.cachedName, contactId = who.contactId)
 
             // The log's contact link may point at a deleted or merged contact: the number decides.
-            e.contactId != null -> e.copy(contactId = null)
-
-            else -> e
+            else -> e.copy(contactId = null, cachedName = e.cachedName ?: who?.waPushName?.takeIf { it.isNotBlank() })
         }
     }
 }

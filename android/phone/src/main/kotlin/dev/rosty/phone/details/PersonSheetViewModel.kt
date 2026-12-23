@@ -123,6 +123,8 @@ data class PersonUi(
     /** The country of an unknown number, else the label of the only number; null for none. */
     val subtitle: String? = null,
     val named: Boolean = false,
+    /** A contact owns the number; a name from WhatsApp or the call log alone can still be added. */
+    val saved: Boolean = named,
     val colorKey: String = "",
     val numbers: ImmutableList<NumberRowUi> = persistentListOf(),
     val history: ImmutableList<HistoryLineUi> = persistentListOf(),
@@ -438,6 +440,7 @@ class PersonSheetViewModel(
                 title = title,
                 subtitle = subtitle,
                 named = name != null,
+                saved = target.contactId != null || owner?.contactId != null,
                 colorKey = target.numbers.firstOrNull()?.raw ?: title,
                 numbers = rows.toImmutableList(),
                 photo =

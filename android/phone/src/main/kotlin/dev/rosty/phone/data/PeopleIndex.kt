@@ -2,6 +2,7 @@ package dev.rosty.phone.data
 
 import dev.rosty.core.Outcome
 import dev.rosty.core.RustNative
+import dev.rosty.core.log.RostyLog
 import dev.rosty.core.model.phone.CallCountsRequest
 import dev.rosty.core.model.phone.CallLogEntry
 import dev.rosty.core.model.phone.DisplayNameRequest
@@ -22,6 +23,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,13 +176,28 @@ class PeopleIndex(
         val open = indexState.value
         byId = next.contacts.associateBy { it.id }
         if (open == null) {
-            when (val built = ContactIndexHandle.open(next.contacts, nameFormat(), search, release)) {
-                is Outcome.Ok -> indexState.value = built.value
-                is Outcome.Err -> Unit
+            // Without an index nobody has a name, and nothing would build it again before the next contact edit.
+            for (pause in OPEN_PAUSES_MS) {
+                delay(pause)
+                when (val built = ContactIndexHandle.open(next.contacts, nameFormat(), search, release)) {
+                    is Outcome.Ok -> {
+                        indexState.value = built.value
+                        return
+                    }
+
+                    is Outcome.Err -> {
+                        RostyLog.w("contacts", "the contact index was not built: ${built.error}")
+                    }
+                }
             }
         } else {
             open.replace(next.contacts)
         }
+    }
+
+    private companion object {
+        /** The pauses before each try to build the index. */
+        val OPEN_PAUSES_MS = longArrayOf(0, 200, 1_000, 5_000)
     }
 
     private fun drop() {

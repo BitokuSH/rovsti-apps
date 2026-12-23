@@ -280,6 +280,7 @@ object CallNotifications {
         val count = context.getString(R.string.notif_calls, call.callCount).takeIf { call.callCount > 1 }
         val text = listOfNotNull(emergency, hold, count).joinToString(" · ")
         if (text.isNotEmpty()) builder.setContentText(text)
+        LiveUpdate.nameIcon(call.title)?.let(builder::setSmallIcon)
         LiveUpdate.apply(
             context,
             builder,
@@ -288,8 +289,7 @@ object CallNotifications {
             face = face,
             // The clock keeps running on hold: swapping it for words would make the island jump.
             connectedMs = call.connectTimeMs,
-            short =
-                LiveUpdate.callMinutes(call.connectTimeMs)?.let { context.getString(R.string.notif_chip_minutes, it) },
+            short = LiveUpdate.clock(call.connectTimeMs),
         )
         return builder.build()
     }

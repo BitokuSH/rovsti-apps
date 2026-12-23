@@ -127,10 +127,15 @@ class CallerIds(
     private val sources: List<IdentitySource>,
     private val kinds: NumberKinds = NumberKinds.Normal,
 ) {
-    private val cache = ConcurrentHashMap<String, Answer>()
-    private val kindCache = ConcurrentHashMap<String, NumberKind>()
+    /** The answers for one [revision]. A slow lookup of an older one writes into its own, never into the current. */
+    private class Answers(
+        val revision: Long,
+    ) {
+        val cache = ConcurrentHashMap<String, Answer>()
+        val kinds = ConcurrentHashMap<String, NumberKind>()
+    }
 
-    @Volatile private var cachedAt = -1L
+    @Volatile private var answers = Answers(-1L)
 
     /** The sum of the sources' revisions; changes when an answer may have. */
     val revision: Long get() = sources.sumOf { it.revision.value }
@@ -145,24 +150,34 @@ class CallerIds(
         val identity: CallerIdentity?,
     )
 
+    @Synchronized
+    private fun answersFor(revision: Long): Answers =
+        answers.takeIf { it.revision == revision } ?: Answers(revision).also { answers = it }
+
     /** The cached identity of [number], null when unknown or not resolved yet. */
     fun peek(number: String): CallerIdentity? {
-        if (cachedAt != revision) return null
-        return cache[number.trim()]?.identity
+        val now = answers
+        if (now.revision != revision) return null
+        return now.cache[number.trim()]?.identity
     }
 
     /**
      * What [number] is, as last answered by [resolve] or [kind]; [NumberKind.Normal] until then (screens that cannot
      * suspend). A short code or an emergency number has no identity.
      */
-    fun kindOf(number: String): NumberKind = kindCache[number.trim()] ?: NumberKind.Normal
+    fun kindOf(number: String): NumberKind = answers.kinds[number.trim()] ?: NumberKind.Normal
 
     /** What [number] is; asks the core once per number (until the contacts change) and remembers the answer. */
     suspend fun kind(number: String): NumberKind {
         val key = number.trim()
         if (key.isEmpty()) return NumberKind.Normal
-        return kindCache[key] ?: kinds.kind(key).also { kindCache[key] = it }
+        return kind(key, answers)
     }
+
+    private suspend fun kind(
+        key: String,
+        into: Answers,
+    ): NumberKind = into.kinds[key] ?: kinds.kind(key).also { into.kinds[key] = it }
 
     /** Asks the core what each of [numbers] is, so that [kindOf] answers for them. */
     suspend fun learnKinds(numbers: Collection<String>) {
@@ -174,16 +189,13 @@ class CallerIds(
     /** The identity of each of [numbers] that someone owns (keys are the trimmed numbers). */
     suspend fun resolve(numbers: Collection<String>): Map<String, CallerIdentity> {
         val now = revision
-        if (cachedAt != now) {
-            cache.clear()
-            kindCache.clear()
-            cachedAt = now
-        }
+        val mine = answersFor(now)
+        val cache = mine.cache
         val keys = numbers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val missing = keys.filterNot { cache.containsKey(it) }
         if (missing.isNotEmpty()) {
             // A short code or an emergency number is never sent to a source: it shows as dialled (X.4.3a).
-            val named = missing.filter { kind(it) == NumberKind.Normal }
+            val named = missing.filter { kind(it, mine) == NumberKind.Normal }
             var merged = emptyMap<String, CallerIdentity>()
             for (source in if (named.isEmpty()) emptyList() else sources) {
                 val found = source.lookup(named)

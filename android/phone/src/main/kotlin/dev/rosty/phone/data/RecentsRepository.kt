@@ -25,7 +25,9 @@ import dev.rosty.platform.telephony.RebuildCoalescer
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -36,10 +38,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What Recents shows. [rows] and [views] line up (`views[i]` draws `rows[i]`); the Rust core decided the grouping, the
@@ -73,6 +78,9 @@ data class RecentsModel(
  * the contacts ([idsChanged]) rebuilds, so a renamed or newly saved contact shows at once. The log's cached name
  * names only a number no contact owns; [savedNameOf] keeps it for the call details.
  *
+ * The first build waits for the contacts, at most [FIRST_NAMES_MS] and only when a number of the log is new since the last
+ * run ([memory]): numbers that turn into names a moment later look like contacts that got lost.
+ *
  * [callLogGranted] is whether READ_CALL_LOG is held, as the permission controller last read it. The log is queried
  * again each time it changes: a read made before the grant answers an empty list, and granting the permission sends no
  * provider change, so without this the first process after a fresh install kept an empty Recents until it restarted.
@@ -90,6 +98,11 @@ class RecentsRepository(
     private val ids: CallerIds? = null,
     private val idsChanged: Flow<Long> = flowOf(0L),
     private val callLogGranted: Flow<Boolean> = flowOf(true),
+    /** The names of the last run, for the first frames of a cold start. */
+    private val memory: NameMemory? = null,
+    /** Whether the contacts may be read: only then is there a name to wait for, or to remember. */
+    private val contactsHeld: () -> Boolean = { true },
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val state = MutableStateFlow(RecentsModel())
     private val pending = Channel<Unit>(Channel.CONFLATED)
@@ -168,9 +181,36 @@ class RecentsRepository(
 
     @Volatile private var builtStamp: Pair<Long, TimeFormat>? = null
 
+    /** The names of the last run; read once, before the first build. */
+    private var remembered: Map<String, String> = emptyMap()
+
+    private suspend fun awaitNames() {
+        val who = ids ?: return
+        if (who.ready || !contactsHeld()) return
+        remembered = withContext(io) { memory?.load().orEmpty() }
+        val unknown = entries.any { it.cachedName == null && it.numberRaw.trim() !in remembered }
+        if (!unknown) return
+        withTimeoutOrNull(FIRST_NAMES_MS) { idsChanged.first { who.ready } }
+    }
+
+    /** Keeps the names of [log] for the next cold start, when they changed. */
+    private suspend fun remember(log: List<CallLogEntry>) {
+        val keep = memory ?: return
+        if (ids?.ready != true) return
+        val names = LinkedHashMap<String, String>()
+        for (e in log) {
+            if (names.size >= REMEMBERED_MOST) break
+            names.putIfAbsent(e.numberRaw.trim(), if (e.contactId != null) e.cachedName.orEmpty() else "")
+        }
+        if (names == remembered) return
+        remembered = names
+        withContext(io) { keep.save(names) }
+    }
+
     private suspend fun build() {
+        if (!state.value.ready) awaitNames()
         val raw = entries
-        val log = ids?.liveEntries(raw) ?: raw
+        val log = ids?.liveEntries(raw, if (contactsHeld()) remembered else emptyMap()) ?: raw
         named = log
         savedNames = raw.mapNotNull { e -> e.cachedName?.let { e.id to it } }.toMap()
         val extra = ids?.liveExtras(wa) ?: wa
@@ -206,6 +246,7 @@ class RecentsRepository(
                 missedLabel = missed?.label,
                 ready = true,
             )
+        remember(log)
     }
 
     /** The value of a good answer; a failed one keeps the previous model and records the error. */
@@ -224,6 +265,10 @@ class RecentsRepository(
     private fun <T> ok(out: Outcome<T>): T? = (out as? Outcome.Ok)?.value
 
     companion object {
+        /** How long the first list waits for the contacts. */
+        const val FIRST_NAMES_MS = 1_500L
+
+        private const val REMEMBERED_MOST = 500
         private const val DAY_MS = 86_400_000L
 
         /** The local day of [nowMs] and the time format: what the built labels depend on besides the log. */

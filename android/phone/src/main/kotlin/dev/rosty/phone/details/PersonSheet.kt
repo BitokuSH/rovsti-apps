@@ -218,7 +218,7 @@ fun ColumnScope.PersonSheetContent(
                 Box(Modifier.height(Spacing.l))
                 NumbersSection(ui, strings, onAction)
             }
-            if (!ui.named && ui.numbers.isNotEmpty()) {
+            if (!ui.saved && ui.numbers.isNotEmpty()) {
                 Box(Modifier.height(Spacing.m))
                 InsetGroupedSection {
                     row {

@@ -95,6 +95,8 @@ data class RecentsRowUi(
     val hue: Int?,
     val monogram: String?,
     val named: Boolean,
+    /** A contact owns the number. */
+    val saved: Boolean = named,
     val sim: SimChipUi?,
     /** The sentence a screen reader gets for the whole row. */
     val aria: String,
@@ -607,6 +609,8 @@ class RecentsViewModel(
             hue = view.hue,
             monogram = view.monogram,
             named = view.named,
+            // A WhatsApp name is not a contact: the number can still be added.
+            saved = row.contactId != null,
             sim = sim,
             aria = view.aria,
             deletable = row.refs.any { it is EntryRef.Log },

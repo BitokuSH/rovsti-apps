@@ -37,6 +37,7 @@ import dev.rosty.platform.calllog.BlockGuard
 import dev.rosty.platform.calllog.Blocklist
 import dev.rosty.platform.calllog.PrefsPrefixStore
 import dev.rosty.platform.calllog.covers
+import dev.rosty.platform.identity.CallerIdentity
 import dev.rosty.platform.identity.CallerLookup
 import dev.rosty.platform.identity.PhoneNumbers
 import dev.rosty.platform.notify.LiveUpdate
@@ -907,15 +908,22 @@ object CallRegistry : CallsApi {
                     entry.kind != kind ||
                         entry.displayName != named.name ||
                         entry.contactId != named.contactId ||
-                        entry.numberText != named.text ||
-                        (entry.photo == null) != (named.photo == null)
+                        entry.numberText != named.text
                 entry.kind = kind
                 entry.displayName = named.name
                 entry.displayNameAlt = null
                 entry.contactId = named.contactId
                 entry.numberText = named.text
-                entry.photo = named.photo
                 if (changed) rebuild()
+            }
+            // The picture after the name: it may come from another app that has to start first, and nobody should
+            // read a number meanwhile.
+            val photo = named.who?.let { NotifyPhotos.photoOf(context, it) }
+            main.post {
+                if (entries[entry.id] !== entry || entry.resolvedFor != number) return@post
+                val appeared = (entry.photo == null) != (photo == null)
+                entry.photo = photo
+                if (appeared) rebuild()
             }
         }
     }
@@ -941,10 +949,10 @@ object CallRegistry : CallsApi {
         val name: String?,
         val contactId: Long?,
         val text: String,
-        val photo: android.graphics.drawable.Icon?,
+        val who: CallerIdentity?,
     )
 
-    /** Blocking, on [lookupExecutor]: who [number] is, its reading form and the contact's photo. Never throws. */
+    /** Blocking, on [lookupExecutor]: who [number] is and its reading form. Never throws. */
     private fun nameOf(
         context: Context,
         number: String,
@@ -958,8 +966,7 @@ object CallRegistry : CallsApi {
                 null
             }
         val text = PhoneNumbers.forReading(number, PhoneNumbers.homeRegion(context))
-        val photo = who?.let { NotifyPhotos.photoOf(context, it) }
-        return Named(who?.title, who?.contactId, text, photo)
+        return Named(who?.title, who?.contactId, text, who)
     }
 
     /**
@@ -1442,17 +1449,18 @@ object CallRegistry : CallsApi {
             }
             return
         }
-        if (call.key == incomingKey) return
+        val photo = entries[call.callId]?.photo
+        val key = "${call.key}|${photo != null}"
+        if (key == incomingKey) return
         incomingPerfId = call.callId
         val first = incomingKey == null
-        incomingKey = call.key
+        incomingKey = key
         val allowed =
             try {
                 manager.canUseFullScreenIntent()
             } catch (e: RuntimeException) {
                 false
             }
-        val photo = entries[call.callId]?.photo
         var posted = postIncoming(manager) { CallNotifications.incoming(context, call, allowed, photo) }
         // The platform may still refuse the CallStyle one: the plain heads-up cannot be.
         if (!posted) posted = postIncoming(manager) { CallNotifications.incomingHeadsUp(context, call, photo = photo) }
@@ -1519,7 +1527,7 @@ object CallRegistry : CallsApi {
         }
         val photo = entries[call.callId]?.photo
         // The photo is found after the call started: it re-posts the notification too.
-        val key = "${call.key}|${photo != null}|${LiveUpdate.callMinutes(call.connectTimeMs)}"
+        val key = "${call.key}|${photo != null}|${LiveUpdate.clock(call.connectTimeMs)}"
         tickOngoing(call)
         if (key == ongoingKey) return
         ongoingKey = key
@@ -1547,14 +1555,18 @@ object CallRegistry : CallsApi {
 
     /** The call [ongoingTick] posts again. */
     private var tickedCall: OngoingCall? = null
-    private val ongoingTick = Runnable { tickedCall?.takeIf { foregroundStarted }?.let(::syncOngoing) }
+    private val ongoingTick =
+        Runnable {
+            val call = tickedCall?.takeIf { foregroundStarted } ?: return@Runnable
+            if (app?.let(LiveUpdate::isIslandSeen) == true) syncOngoing(call) else tickOngoing(call)
+        }
 
-    /** Where the system draws no running clock, the notification is posted again at every full minute of the call. */
+    /** Where the system draws no running clock, the notification is posted again every second the island is seen. */
     private fun tickOngoing(call: OngoingCall) {
         main.removeCallbacks(ongoingTick)
         tickedCall = call
-        if (call.connectTimeMs <= 0 || LiveUpdate.callMinutes(call.connectTimeMs) == null) return
-        main.postDelayed(ongoingTick, LiveUpdate.untilNextMinute(call.connectTimeMs))
+        if (call.connectTimeMs <= 0 || LiveUpdate.clock(call.connectTimeMs) == null) return
+        main.postDelayed(ongoingTick, LiveUpdate.untilNextSecond(call.connectTimeMs))
     }
 
     /** Lock-state receivers exist only while a call does (AD-3). */

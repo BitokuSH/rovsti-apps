@@ -1,18 +1,27 @@
 package dev.rosty.platform.notify
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Notification
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import dev.rosty.core.log.RostyLog
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import kotlin.math.ceil
 
 /**
  * Puts what is going on now (a call, a trip) in the bar at the top of the screen while the app is in the background: the
@@ -44,10 +53,18 @@ object LiveUpdate {
     private const val ISLAND_SECONDS = 43_200
     private const val COUNT_UP = 1
     private const val ASK_MS = 300L
-    private const val MINUTE_MS = 60_000L
+    private const val SECOND_MS = 1_000L
 
-    /** A HyperOS with an island. */
-    val hasIsland: Boolean by lazy(::readIsland)
+    /**
+     * A HyperOS with an island. The property is Xiaomi's documented answer, but not every build lets an app read it: with
+     * Android 16 or later a Xiaomi phone has the island.
+     */
+    val hasIsland: Boolean by lazy {
+        val told = readIsland()
+        val xiaomi = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+        RostyLog.i("live", "island property: $told, xiaomi: $xiaomi, android ${Build.VERSION.SDK_INT}")
+        told || (xiaomi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA)
+    }
 
     private val asker = Executors.newSingleThreadExecutor()
 
@@ -80,24 +97,74 @@ object LiveUpdate {
     }
 
     /**
-     * The whole minutes a call has run, for the right side of HyperOS's standard layout: it does not draw a running
-     * clock there, so the call re-posts its notification when this changes. Null where the system draws the clock.
+     * The clock of a call for the right side of HyperOS's standard layout, "3:07": the system does not draw a running
+     * one there, so the call re-posts its notification every second [isIslandSeen]. "0:00" until the call connects, so
+     * the island keeps its width. Null where the system draws the clock itself.
      */
-    fun callMinutes(
+    fun clock(
         connectedMs: Long,
         nowMs: Long = System.currentTimeMillis(),
-    ): Long? = if (hasIsland) minutesOf(connectedMs, nowMs) else null
+    ): String? = if (hasIsland) clockOf(connectedMs, nowMs) else null
 
-    internal fun minutesOf(
+    internal fun clockOf(
         connectedMs: Long,
         nowMs: Long,
-    ): Long = if (connectedMs <= 0) 0 else ((nowMs - connectedMs) / MINUTE_MS).coerceAtLeast(0)
+    ): String {
+        val seconds = if (connectedMs <= 0) 0 else ((nowMs - connectedMs) / SECOND_MS).coerceAtLeast(0)
+        val minutes = seconds / 60
+        val tail = "%02d".format(Locale.ROOT, seconds % 60)
+        return if (minutes <
+            60
+        ) {
+            "$minutes:$tail"
+        } else {
+            "${minutes / 60}:${"%02d".format(Locale.ROOT, minutes % 60)}:$tail"
+        }
+    }
 
-    /** How long until [callMinutes] changes. */
-    fun untilNextMinute(
+    /** How long until [clock] changes. */
+    fun untilNextSecond(
         connectedMs: Long,
         nowMs: Long = System.currentTimeMillis(),
-    ): Long = MINUTE_MS - (nowMs - connectedMs).coerceAtLeast(0) % MINUTE_MS
+    ): Long = SECOND_MS - (nowMs - connectedMs).coerceAtLeast(0) % SECOND_MS
+
+    /** False while the screen is off or the app itself is in front: then there is no island, and nothing to re-post for. */
+    fun isIslandSeen(context: Context): Boolean {
+        if (context.getSystemService(PowerManager::class.java)?.isInteractive != true) return false
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        return state.importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    /**
+     * The name for the left side of HyperOS's standard layout. There is no text there, only the small icon, so the name is
+     * drawn as one: white letters on nothing, as wide as they are. Null anywhere else: a status bar icon is a glyph.
+     */
+    fun nameIcon(name: String): Icon? {
+        if (!hasIsland || Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return null
+        val label = shortName(name)
+        drawnName?.takeIf { it.first == label }?.let { return it.second }
+        return Icon.createWithBitmap(drawName(label)).also { drawnName = label to it }
+    }
+
+    @Volatile private var drawnName: Pair<String, Icon>? = null
+
+    internal fun drawName(label: String): Bitmap {
+        val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = NAME_HEIGHT * NAME_TEXT
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        val width = ceil(paint.measureText(label)).toInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(width, NAME_HEIGHT, Bitmap.Config.ARGB_8888)
+        val metrics = paint.fontMetrics
+        Canvas(out).drawText(label, 0f, NAME_HEIGHT / 2f - (metrics.ascent + metrics.descent) / 2f, paint)
+        return out
+    }
+
+    private const val NAME_HEIGHT = 96
+    private const val NAME_TEXT = 0.72f
 
     /**
      * Pure: [name] in the few characters that fit beside the camera: "Ayşe", "Ahmet Y.", "Kadıköy", "Abdurrah…", and

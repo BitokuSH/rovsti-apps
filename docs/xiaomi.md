@@ -55,8 +55,9 @@ level the system allows. The sound fallback chain and the vibration run regardle
 
 `LiveUpdate` (`:platform`) puts an ongoing call (Phone) and a running trip (Stops) in the island.
 
-- Seen on HyperOS 4: a standard Live Update lands in the island as an icon on the left and one text on the right (the
-  short text, else the whole title). It does not draw a call's running clock, so Phone re-posts the minutes.
+- Seen on HyperOS 4: a standard Live Update lands in the island as the small icon on the left and one text on the right
+  (the short text, else the whole title). It does not draw a call's running clock. So a call draws the caller's short name
+  AS the small icon and re-posts the clock every second while the island is seen.
 - What stands on the left can only be said with Xiaomi's own `miui.focus.param` (template 6, "phone / timer": face and
   name, clock). It goes along when `canShowFocus` says the app may use it; Xiaomi may still refuse an app without its
   approval. The Logs page (tag `live`) shows the answer.

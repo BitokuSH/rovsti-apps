@@ -100,6 +100,41 @@ class AndroidContactsRepositoryTest {
     private fun Op.string(column: String): String? = values.getAsString(column)
 
     @Test
+    fun aProviderThatFailsAtFirstIsAskedAgainAndNeverReadsAsNoContacts() =
+        runTest {
+            provider.failWith = IllegalStateException("starting")
+            val seen = ArrayList<Int>()
+            val job = launch { repository().withNumbers().collect { seen += it.size } }
+            advanceTimeBy(500)
+            assertEquals("no empty list while the provider fails", emptyList<Int>(), seen)
+            provider.failWith = null
+            provider.respond(Phone.CONTENT_URI) {
+                listOf(mapOf(Phone.CONTACT_ID to 1L, Phone.DISPLAY_NAME_PRIMARY to "Ada", Phone.NUMBER to "0555"))
+            }
+            advanceTimeBy(5_000)
+            assertEquals(listOf(1), seen)
+            job.cancel()
+        }
+
+    @Test
+    fun aCallerIsLookedUpAgainWhenTheProviderIsStillStarting() {
+        var asked = 0
+        provider.respond(ContactsContract.PhoneLookup.CONTENT_FILTER_URI) {
+            asked++
+            if (asked < 3) throw IllegalStateException("starting")
+            listOf(
+                mapOf(
+                    ContactsContract.PhoneLookup._ID to 7L,
+                    ContactsContract.PhoneLookup.DISPLAY_NAME to "Ayşe",
+                    ContactsContract.PhoneLookup.NUMBER to "+905321234567",
+                ),
+            )
+        }
+        assertEquals("Ayşe", ContactsQuery.identity(context, "+905321234567", "TR")?.name)
+        assertEquals(3, asked)
+    }
+
+    @Test
     fun savingEveryEditedMimeIsOneBatchWithAnOperationPerMime() =
         runTest {
             knowContact42()

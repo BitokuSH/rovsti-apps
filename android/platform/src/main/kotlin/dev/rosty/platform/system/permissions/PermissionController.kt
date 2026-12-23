@@ -41,13 +41,21 @@ class PermissionController(
     private val prefs: SharedPreferences = context.getSharedPreferences(PlatformPrefs.BRIDGE, Context.MODE_PRIVATE),
     private val executor: Executor = defaultExecutor,
 ) {
+    /**
+     * A permission held from an earlier run is known from the start: a process that began with a call, or the first
+     * frames of a cold start, would otherwise act as if the contacts were locked and show bare numbers.
+     */
     private val flows =
-        PermissionGroup.entries.associateWith {
-            MutableStateFlow<PermissionState>(PermissionState.NeverAsked)
+        PermissionGroup.entries.associateWith { group ->
+            MutableStateFlow<PermissionState>(if (held(group)) PermissionState.Granted else PermissionState.NeverAsked)
         }
     private val grantedThisProcess =
         java.util.concurrent.ConcurrentHashMap
             .newKeySet<PermissionGroup>()
+            .apply { addAll(PermissionGroup.entries.filter(::held)) }
+
+    private fun held(group: PermissionGroup): Boolean =
+        app.permissionsOf(group).isNotEmpty() && missing(group).isEmpty()
 
     /** The live state of [group]. Groups the app never asks for stay [PermissionState.NeverAsked] unless granted. */
     fun state(group: PermissionGroup): StateFlow<PermissionState> = flows.getValue(group).asStateFlow()
