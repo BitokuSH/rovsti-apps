@@ -45,6 +45,8 @@
     <string name="trip_title">Yolculuk</string>
     <string name="trip_paused_title">Stops yolculuğunuzu duraklattı</string>
     <string name="trip_paused_text">İzlemeyi sürdürmek için dokunun.</string>
+    <string name="trip_chip_minutes">%1$d dk</string>
+    <string name="trip_chip_arrived">İnin</string>
     <string name="trip_stop">Durdur</string>
     <string name="trip_ring_title">Uyanın</string>
     <string name="trip_ring_text">Alarm çizgisini geçtiniz</string>

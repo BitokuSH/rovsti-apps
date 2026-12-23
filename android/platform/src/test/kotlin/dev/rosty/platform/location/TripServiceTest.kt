@@ -90,6 +90,8 @@ class TripServiceTest {
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION, service.foregroundServiceType)
         assertEquals("Home - Work", notification.extras.getCharSequence("android.title").toString())
         assertTrue(notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue("asks for the island", notification.extras.getBoolean("android.requestPromotedOngoing"))
+        assertTrue("no fix yet", notification.extras.getBoolean("android.progressIndeterminate"))
         // The trip survives a process death: the spec is saved.
         assertEquals(spec, TripPrefs.load(app))
         assertTrue(TripService.running)

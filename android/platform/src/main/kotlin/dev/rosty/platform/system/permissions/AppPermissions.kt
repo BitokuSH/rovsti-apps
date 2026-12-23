@@ -46,6 +46,9 @@ class AppPermissions(
 
         private const val FSI = "android.permission.USE_FULL_SCREEN_INTENT"
         private const val BATTERY = "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+
+        /** The call and the trip in the status bar chip and HyperOS's island (`LiveUpdate`). */
+        private const val PROMOTED = "android.permission.POST_PROMOTED_NOTIFICATIONS"
         private const val DATA_SYNC = "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
 
         val phone =
@@ -83,6 +86,7 @@ class AppPermissions(
                     ),
                 installTime =
                     setOf(
+                        PROMOTED,
                         // BootReceiver puts the call-back reminders back after a reboot (E5.12).
                         Manifest.permission.RECEIVE_BOOT_COMPLETED,
                         Manifest.permission.FOREGROUND_SERVICE,
@@ -206,6 +210,7 @@ class AppPermissions(
                 waLinkUses = true,
                 installTime =
                     setOf(
+                        PROMOTED,
                         Manifest.permission.FOREGROUND_SERVICE,
                         "android.permission.FOREGROUND_SERVICE_LOCATION",
                         // E7.10 (S10): the offline map area download runs as a dataSync foreground worker.

@@ -12,7 +12,7 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import dev.rosty.platform.PlatformComponents
 import dev.rosty.platform.R
-import dev.rosty.platform.notify.LiveCall
+import dev.rosty.platform.notify.LiveUpdate
 import dev.rosty.platform.notify.NotificationIcon
 import dev.rosty.platform.notify.NotificationKind
 import dev.rosty.platform.notify.PersonIcon
@@ -280,7 +280,8 @@ object CallNotifications {
         val count = context.getString(R.string.notif_calls, call.callCount).takeIf { call.callCount > 1 }
         val text = listOfNotNull(emergency, hold, count).joinToString(" · ")
         if (text.isNotEmpty()) builder.setContentText(text)
-        LiveCall.apply(
+        LiveUpdate.apply(
+            context,
             builder,
             title = call.title,
             text = text.ifEmpty { context.getString(R.string.notif_ongoing_call) },

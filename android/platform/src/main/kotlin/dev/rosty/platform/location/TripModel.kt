@@ -72,6 +72,8 @@ data class TripSpec(
     val highAccuracy: Boolean,
     /** Raw JSON of Rust's `AlarmPlan`, kept verbatim so the alarm can ring after a process restart. */
     val alarm: String? = null,
+    /** How the trip stands, for the notification and the island; null until the first fix. */
+    val progress: TripProgress? = null,
 ) {
     fun toJson(): String {
         val o =
@@ -87,6 +89,7 @@ data class TripSpec(
             } catch (_: JSONException) {
             }
         }
+        progress?.let { o.put("progress", it.toJson()) }
         return o.toString()
     }
 
@@ -105,6 +108,7 @@ data class TripSpec(
                     o.optLong("next_fix_ms", 10_000L),
                     o.optBoolean("high_accuracy", false),
                     o.optJSONObject("alarm")?.toString(),
+                    TripProgress.parse(o.optJSONObject("progress")),
                 )
             } catch (_: JSONException) {
                 null
@@ -112,6 +116,68 @@ data class TripSpec(
         }
     }
 }
+
+/**
+ * Where the phone is on the way: metres to the line now ([leftM]) and at the farthest fix of the trip ([fromM]), the
+ * minutes left when the speed is known, and whether the line was reached.
+ */
+data class TripProgress(
+    val leftM: Double,
+    val fromM: Double,
+    val etaMin: Int? = null,
+    val arrived: Boolean = false,
+) {
+    /** The way done in thousandths. Moving away moves the start back, so the bar never runs below zero. */
+    val permille: Int
+        get() =
+            when {
+                arrived -> FULL
+                fromM <= 0.0 -> 0
+                else -> ((1.0 - leftM / fromM) * FULL).toInt().coerceIn(0, FULL)
+            }
+
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("left_m", leftM)
+            .put("from_m", fromM)
+            .put("arrived", arrived)
+            .apply { etaMin?.let { put("eta_min", it) } }
+
+    companion object {
+        const val FULL = 1000
+
+        fun parse(o: JSONObject?): TripProgress? {
+            val left = o?.optFiniteDouble("left_m") ?: return null
+            val from = o.optFiniteDouble("from_m") ?: return null
+            return TripProgress(left, from, o.optInt("eta_min").takeIf { it > 0 }, o.optBoolean("arrived"))
+        }
+
+        /** Pure: the progress after [answer]; [before] is kept when the answer carries no distance. */
+        internal fun after(
+            before: TripProgress?,
+            answer: TripAnswer,
+        ): TripProgress? {
+            val left = answer.distanceM ?: return before
+            return TripProgress(
+                leftM = left,
+                fromM = maxOf(left, before?.fromM ?: 0.0),
+                etaMin = answer.etaMin,
+                arrived = answer.state == "Arrived",
+            )
+        }
+    }
+}
+
+/** Pure: a distance short enough for the island: `350 m`, `7.9 km` (`7,9 km` in Turkish), `23 km`. */
+internal fun shortDistance(
+    meters: Double,
+    locale: java.util.Locale,
+): String =
+    when {
+        meters < 995 -> "${Math.round(meters / 10) * 10} m"
+        meters < 9_950 -> String.format(locale, "%.1f km", meters / 1000)
+        else -> "${Math.round(meters / 1000)} km"
+    }
 
 /** What Rust answers to `trip_fix` and `trip_no_fix` (`rosty_geo::session::FixOut`). */
 internal data class TripAnswer(
@@ -129,6 +195,8 @@ internal data class TripAnswer(
     val assumedMps: Double? = null,
     val cadence: String? = null,
     val late: Boolean = false,
+    /** Whole minutes to the line, when the speed is known. */
+    val etaMin: Int? = null,
 ) {
     val ended: Boolean get() = state == "ended"
 
@@ -151,6 +219,7 @@ internal data class TripAnswer(
                     o.optFiniteDouble("assumed_mps"),
                     if (o.isNull("cadence")) null else o.optString("cadence").ifEmpty { null },
                     o.optBoolean("late", false),
+                    o.optInt("eta_min").takeIf { it > 0 },
                 )
             } catch (_: JSONException) {
                 null

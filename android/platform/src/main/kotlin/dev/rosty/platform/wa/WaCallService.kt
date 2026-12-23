@@ -16,7 +16,7 @@ import androidx.core.content.ContextCompat
 import dev.rosty.core.log.RostyLog
 import dev.rosty.platform.PlatformComponents
 import dev.rosty.platform.R
-import dev.rosty.platform.notify.LiveCall
+import dev.rosty.platform.notify.LiveUpdate
 import dev.rosty.platform.notify.NotificationIcon
 import dev.rosty.platform.notify.NotificationKind
 import dev.rosty.platform.notify.NotifyPhotos
@@ -181,7 +181,8 @@ class WaCallService : Service() {
                         .setImportant(true)
                         .build()
                 builder.setStyle(Notification.CallStyle.forOngoingCall(person, hangUp))
-                LiveCall.apply(
+                LiveUpdate.apply(
+                    context,
                     builder,
                     title = title ?: context.getString(R.string.wa_call_title),
                     text = context.getString(R.string.wa_call_ongoing),

@@ -25,6 +25,8 @@ class HandoffPermissionsTest {
         mapOf(
             "phone" to
                 listOf(
+                    // The call and the trip in the status bar chip and HyperOS's island (LiveUpdate).
+                    "uses-permission android.permission.POST_PROMOTED_NOTIFICATIONS",
                     "uses-permission android.permission.FOREGROUND_SERVICE_MICROPHONE",
                     // E5.12: BootReceiver re-arms the call-back reminders; they are exact while this is granted.
                     "uses-permission android.permission.RECEIVE_BOOT_COMPLETED",
@@ -77,6 +79,8 @@ class HandoffPermissionsTest {
             // WA vault round 5: androidx.biometric's prompt (plans/wa-vault.md 13.3).
             "stops" to
                 listOf(
+                    // The call and the trip in the status bar chip and HyperOS's island (LiveUpdate).
+                    "uses-permission android.permission.POST_PROMOTED_NOTIFICATIONS",
                     "uses-permission android.permission.FOREGROUND_SERVICE_DATA_SYNC",
                     "uses-permission android.permission.USE_BIOMETRIC",
                     // WA vault round 7a: the link hand-over and the one unlock prompt of the four apps.

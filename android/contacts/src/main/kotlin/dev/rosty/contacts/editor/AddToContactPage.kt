@@ -4,7 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import dev.rosty.contacts.ContactsContainer
 import dev.rosty.contacts.ContactsRoute
 import dev.rosty.contacts.R
@@ -29,7 +29,9 @@ fun AddToContactPage(
     route: ContactsRoute.AddToContact,
     navigator: TabNavigator<ContactsRoute>,
 ) {
-    val context = LocalContext.current
+    val existing = stringResource(R.string.contacts_add_to_existing)
+    val create = stringResource(R.string.contacts_create_contact)
+    val cancel = stringResource(R.string.contacts_cancel)
     val overlays = LocalOverlay.current
     val leave = rememberLeaveToCaller(navigator)
     LaunchedEffect(route) {
@@ -45,12 +47,11 @@ fun AddToContactPage(
             edit(null)
             return@LaunchedEffect
         }
-        val existing = context.getString(R.string.contacts_add_to_existing)
         overlays.present(
             ActionSheetEntry(
                 actions =
                     persistentListOf(
-                        ActionSheetAction(context.getString(R.string.contacts_create_contact)) { edit(null) },
+                        ActionSheetAction(create) { edit(null) },
                         ActionSheetAction(existing) {
                             var picked = false
                             overlays.presentContactChooser(existing, people, { if (!picked) leave() }) { id ->
@@ -59,7 +60,7 @@ fun AddToContactPage(
                             }
                         },
                     ),
-                cancelLabel = context.getString(R.string.contacts_cancel),
+                cancelLabel = cancel,
                 onCancel = leave,
             ),
         )

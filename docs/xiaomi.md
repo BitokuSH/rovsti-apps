@@ -50,3 +50,13 @@ level the system allows. The sound fallback chain and the vibration run regardle
   is pre-granted only to dialer and alarm apps. Stops must ask for it.
 - GPU: GPUI uses Vulkan first and falls back to GLES. Older Mali GPUs in Redmi phones
   may need the GLES path. Check `adb logcat -s GPUI`.
+
+## Hyper Island
+
+`LiveUpdate` (`:platform`) puts an ongoing call (Phone) and a running trip (Stops) in the island.
+
+- Android 16 and up (HyperOS 4 is Android 17): the standard Live Update. The notification asks to be promoted, the
+  manifest holds `POST_PROMOTED_NOTIFICATIONS`, and the person can switch it off per app.
+- Older systems with an island (`persist.sys.feature.island`): Xiaomi's own `miui.focus.param`. Xiaomi grants it per
+  app, which Rosty has not asked for, so expect an ordinary notification there.
+- Not verified on a device yet.

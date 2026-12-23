@@ -19,12 +19,13 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class LiveCallTest {
+class LiveUpdateTest {
     private val context: Context = RuntimeEnvironment.getApplication()
 
     private fun built(island: Boolean): Notification =
-        LiveCall
+        LiveUpdate
             .apply(
+                context,
                 Notification.Builder(context, "c").setContentTitle("Ada"),
                 title = "Ada",
                 text = "Ongoing call",
@@ -36,27 +37,27 @@ class LiveCallTest {
     @Test fun everyPhoneIsAskedToPromoteTheCall() {
         val n = built(island = false)
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
-        assertNull("no island, no vendor data", n.extras.getString(LiveCall.PARAM))
+        assertNull("no island, no vendor data", n.extras.getString(LiveUpdate.PARAM))
     }
 
     @Test fun theIslandShowsTheFaceTheNameAndTheRunningTime() {
         val n = built(island = true)
-        assertTrue(n.extras.getBundle(LiveCall.PICS)!!.containsKey(LiveCall.PIC_FACE))
+        assertTrue(n.extras.getBundle(LiveUpdate.PICS)!!.containsKey(LiveUpdate.PIC_FACE))
         val island =
-            JSONObject(n.extras.getString(LiveCall.PARAM)!!)
+            JSONObject(n.extras.getString(LiveUpdate.PARAM)!!)
                 .getJSONObject("param_v2")
                 .getJSONObject("param_island")
         val big = island.getJSONObject("bigIslandArea")
         val left = big.getJSONObject("imageTextInfoLeft")
         assertEquals("Ada", left.getJSONObject("textInfo").getString("title"))
-        assertEquals(LiveCall.PIC_FACE, left.getJSONObject("picInfo").getString("pic"))
+        assertEquals(LiveUpdate.PIC_FACE, left.getJSONObject("picInfo").getString("pic"))
         val timer = big.getJSONObject("sameWidthDigitInfo").getJSONObject("timerInfo")
         assertEquals(1, timer.getInt("timerType"))
         assertEquals(5_000L, timer.getLong("timerWhen"))
     }
 
     @Test fun beforeTheCallConnectsTheIslandShowsWordsAndStaysUnderTheSizeLimit() {
-        val text = LiveCall.islandParam("ş".repeat(500), "Ongoing call", connectedMs = 0)
+        val text = LiveUpdate.islandParam("ş".repeat(500), "Ongoing call", connectedMs = 0)
         val big =
             JSONObject(text)
                 .getJSONObject("param_v2")
@@ -65,6 +66,15 @@ class LiveCallTest {
         assertFalse(big.has("sameWidthDigitInfo"))
         assertEquals("Ongoing call", big.getJSONObject("textInfo").getString("title"))
         assertTrue("the system drops more than 3072 bytes", text.toByteArray().size < 3072)
+    }
+
+    @Test fun aTripShowsTheMinutesLeftAcrossTheCamera() {
+        val text = LiveUpdate.islandParam("Home", "7.9 km away", 0, short = "14 min", business = "trip")
+        val body = JSONObject(text).getJSONObject("param_v2")
+        assertEquals("trip", body.getString("business"))
+        val big = body.getJSONObject("param_island").getJSONObject("bigIslandArea")
+        assertEquals("14 min", big.getJSONObject("textInfo").getString("title"))
+        assertEquals("7.9 km away", body.getJSONObject("baseInfo").getString("content"))
     }
 
     @Test fun aPersonWithoutAPhotoGetsTheirInitialsAndANumberASilhouette() {

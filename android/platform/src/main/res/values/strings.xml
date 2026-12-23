@@ -46,6 +46,8 @@
     <string name="trip_title">Trip</string>
     <string name="trip_paused_title">Stops paused your trip</string>
     <string name="trip_paused_text">Tap to resume tracking.</string>
+    <string name="trip_chip_minutes">%1$d min</string>
+    <string name="trip_chip_arrived">Get off</string>
     <string name="trip_stop">Stop</string>
     <!-- trip_ring_*, not alarm_*: an app string of the same name replaces a library's, and Stops has its own
          alarm_snooze ("Snooze %1$d min"), which once reached the notification and the lock-screen alarm unformatted. -->

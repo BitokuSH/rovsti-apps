@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.lang.management.ManagementFactory
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * E7.2b: what the draw node shows for cached, stand-in and missing tiles, that neighbours leave no seam, and
@@ -319,7 +320,8 @@ class TileLayerPainterTest {
      * lookups and the `drawBitmap` calls are all in the measured path.
      */
     @Test fun drawingSixteenCachedBitmapsAllocatesNothing() =
-        runTest {
+        // Half a minute on an idle machine, past the default minute when other test JVMs share it.
+        runTest(timeout = 5.minutes) {
             val store = store()
             val painter = TileLayerPainter(store)
             for (dx in -2..6) {

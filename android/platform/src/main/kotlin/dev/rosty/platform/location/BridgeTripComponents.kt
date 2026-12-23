@@ -37,8 +37,10 @@ import dev.rosty.platform.location.TripAlarm
 import dev.rosty.platform.location.TripAnswer
 import dev.rosty.platform.location.TripClock
 import dev.rosty.platform.location.TripPrefs
+import dev.rosty.platform.location.TripProgress
 import dev.rosty.platform.location.TripSpec
 import dev.rosty.platform.location.exactAllowed
+import dev.rosty.platform.location.shortDistance
 import dev.rosty.platform.location.startFailure
 import dev.rosty.platform.location.tripFixJson
 import dev.rosty.platform.location.tripFixLog
@@ -48,6 +50,7 @@ import dev.rosty.platform.location.tripProvider
 import dev.rosty.platform.location.tripRestartErrorJson
 import dev.rosty.platform.location.tripStartIsBackground
 import dev.rosty.platform.location.tripWatchdogMs
+import dev.rosty.platform.notify.LiveUpdate
 import dev.rosty.platform.notify.NotificationIcon
 import dev.rosty.platform.notify.NotificationKind
 import dev.rosty.platform.notify.PlatformChannels
@@ -102,7 +105,13 @@ class TripService : Service() {
         // A restart by the system or the watchdog carries no spec: use the one saved at the last start.
         val extra = TripSpec.parse(intent?.getStringExtra(EXTRA_SPEC))
         val background = tripStartIsBackground(intent?.action, flags, intent?.getStringExtra(EXTRA_SPEC) != null)
-        val incoming = if (background) spec ?: TripPrefs.load(this) ?: extra else extra ?: spec ?: TripPrefs.load(this)
+        val asked = if (background) spec ?: TripPrefs.load(this) ?: extra else extra ?: spec ?: TripPrefs.load(this)
+        // The screen starts a running trip again with new settings: what the last fix said about the way still holds.
+        val incoming =
+            asked?.let { new ->
+                val before = spec?.takeIf { it.title == new.title }?.progress
+                if (new.progress == null) new.copy(progress = before) else new
+            }
         if (incoming == null) {
             // startForegroundService promises a startForeground call; keep it, then leave.
             try {
@@ -119,7 +128,7 @@ class TripService : Service() {
                 promote(incoming)
             } else {
                 val manager = getSystemService(NotificationManager::class.java)
-                manager?.notify(NOTIFICATION_ID, notification(incoming.title, incoming.text))
+                manager?.notify(NOTIFICATION_ID, notification(incoming))
             }
         } catch (e: RuntimeException) {
             // Not allowed to start a foreground service now, or no location permission.
@@ -158,7 +167,7 @@ class TripService : Service() {
     }
 
     private fun promote(spec: TripSpec) {
-        val notification = notification(spec.title, spec.text)
+        val notification = notification(spec)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else {
@@ -286,11 +295,12 @@ class TripService : Service() {
                 text = answer.text,
                 nextFixMs = answer.nextFixMs,
                 highAccuracy = answer.highAccuracy,
+                progress = TripProgress.after(current.progress, answer),
             )
         spec = updated
         TripPrefs.save(this, updated)
         val manager = getSystemService(NotificationManager::class.java)
-        manager?.notify(NOTIFICATION_ID, notification(updated.title, updated.text))
+        manager?.notify(NOTIFICATION_ID, notification(updated))
         requestUpdates(answer.nextFixMs, answer.highAccuracy)
         armWatchdog(answer.retryMs.takeIf { it > 0 } ?: tripWatchdogMs(answer.nextFixMs))
     }
@@ -409,10 +419,7 @@ class TripService : Service() {
 
     private fun cancelWatchdog() = alarms.cancel(watchdogIntent())
 
-    private fun notification(
-        title: String,
-        text: String,
-    ): Notification {
+    private fun notification(trip: TripSpec): Notification {
         PlatformChannels.ensure(this, CHANNEL)
         val launch = packageManager.getLaunchIntentForPackage(packageName) ?: Intent()
         val open =
@@ -429,17 +436,60 @@ class TripService : Service() {
                 Intent(this, TripService::class.java).setAction(ACTION_STOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        return Notification
-            .Builder(this, CHANNEL)
-            .let { NotificationIcon.apply(it, this, NotificationKind.TRIP) }
-            .setContentTitle(title)
-            .setContentText(text)
-            .setCategory(Notification.CATEGORY_NAVIGATION)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, getString(R.string.trip_stop), stop).build())
-            .build()
+        val progress = trip.progress
+        val builder =
+            Notification
+                .Builder(this, CHANNEL)
+                .let { NotificationIcon.apply(it, this, NotificationKind.TRIP) }
+                .setContentTitle(trip.title)
+                .setContentText(trip.text)
+                .setCategory(Notification.CATEGORY_NAVIGATION)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .addAction(Notification.Action.Builder(null, getString(R.string.trip_stop), stop).build())
+        showProgress(builder, progress)
+        val small = NotificationIcon.small(this, NotificationKind.TRIP)
+        return LiveUpdate
+            .apply(
+                this,
+                builder,
+                title = trip.title,
+                text = trip.text,
+                face = NotificationIcon.large(this, NotificationKind.TRIP) ?: small,
+                short = progress?.let(::shortText),
+                business = "trip",
+            ).build()
+    }
+
+    /** The few characters of the island: the minutes left, else the way left, else that it is time to get off. */
+    private fun shortText(progress: TripProgress): String {
+        val minutes = progress.etaMin
+        return when {
+            progress.arrived -> getString(R.string.trip_chip_arrived)
+            minutes != null -> getString(R.string.trip_chip_minutes, minutes)
+            else -> shortDistance(progress.leftM, resources.configuration.locales[0])
+        }
+    }
+
+    /** The way as a bar with the bus on it (Android 16), a plain bar before that; it runs freely until the first fix. */
+    private fun showProgress(
+        builder: Notification.Builder,
+        progress: TripProgress?,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            builder.setStyle(
+                Notification
+                    .ProgressStyle()
+                    .addProgressSegment(
+                        Notification.ProgressStyle.Segment(TripProgress.FULL).setColor(NotificationKind.TRIP.accent),
+                    ).setProgressTrackerIcon(NotificationIcon.small(this, NotificationKind.TRIP))
+                    .setProgressIndeterminate(progress == null)
+                    .setProgress(progress?.permille ?: 0),
+            )
+        } else {
+            builder.setProgress(TripProgress.FULL, progress?.permille ?: 0, progress == null)
+        }
     }
 
     companion object {
